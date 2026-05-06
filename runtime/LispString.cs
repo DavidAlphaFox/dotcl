@@ -1,12 +1,27 @@
+// ============================================================================
+// LispString.cs — Lisp 字符串包装
+// ----------------------------------------------------------------------------
+// Lisp 字符串是可变的字符向量，但绝大多数 LispString 实例（FORMAT / PRINTER 的
+// 中间产物）实际只读消费。如果一上来就 string.ToCharArray() 复制，热路径上的
+// 内存压力会非常大。
+//
+// 本类用 Copy-on-Write（写时复制）规避这个浪费：
+//   * LispString(string)    起点：仅 _str 有效，_chars = null（零拷贝）
+//   * LispString(char[])    起点：仅 _chars 有效，_str = null
+//   * 任何首次"可变访问"（this[i] = ..., ToUpperInPlace, RawChars 等）
+//     才会触发一次 ToCharArray 物化 _chars，并清空 _str。
+//
+// （改造背景见 D663——之前每个 LispString 都强制 ToCharArray，现在仅按需做。）
+// ============================================================================
+
 namespace DotCL;
 
+/// <summary>
+/// Lisp 字符串。基于 Copy-on-Write 的字符向量，写时才物化 char[]。
+/// </summary>
 public class LispString : LispObject
 {
-    // Copy-on-write backing: at most one of (_str, _chars) is the active source.
-    // - LispString(string) starts with _str set and _chars null (no ToCharArray copy).
-    // - First mutating access (index set, ToUpperInPlace, RawChars) materializes _chars.
-    // This is the dominant LispString allocation pattern (format/printer output) where
-    // the result is consumed read-only — making the ToCharArray copy pure waste pre-D663.
+    // _str 与 _chars 在任意时刻最多只有一个为 "活跃源"
     private string? _str;
     private char[]? _chars;
 

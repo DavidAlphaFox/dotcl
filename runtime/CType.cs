@@ -1,21 +1,37 @@
-// CType: Internal type representation for subtypep/typep.
-// Type specifiers (Lisp forms) are parsed into CType objects once,
-// then all comparisons are done on CType objects (no re-parsing).
+// ============================================================================
+// CType.cs — 内部类型表示与 SUBTYPEP/TYPEP 用结构
+// ----------------------------------------------------------------------------
+// CL 的类型说明符 (type specifier) 写法五花八门：T、NIL、INTEGER、
+// (INTEGER 0 *)、(OR FIXNUM SYMBOL)、(SATISFIES PRED)、CONS / VECTOR 等。
+// 每次 SUBTYPEP / TYPEP 都重新解析这些 S 表达式既慢又复杂，因此本文件提供了
+// "解析一次、缓存为 CType"的方案：
+//   * NamedType    — 命名类型：T / NIL / SYMBOL / INTEGER / NUMBER ...（单例池）
+//   * IntegerType  — (INTEGER lo hi) 区间限定整数
+//   * AndType / OrType / NotType  — 类型代数组合
+//   * MemberType   — (MEMBER ...) 直接列出值集合
+//   * SatisfiesType — (SATISFIES f) 谓词驱动
+//   * ConsType / ArrayType / VectorType / StringType ... — 复合类型
+//   * EqlSpecializerType — (EQL value) 用于 CLOS DEFMETHOD 派发
+//
+// 所有 CType 都派生自 LispObject，本身可作为头等值流通；编译器 / 解释器
+// 只在第一次遇到字面 specifier 时调用解析器，之后所有比较都基于 CType 对象。
+// ============================================================================
 
 namespace DotCL;
 
 // ============================================================
-// CType class hierarchy
+// CType 类层次
 // ============================================================
 
-/// <summary>Base class for all internal type representations.</summary>
+/// <summary>所有内部类型表示的基类。</summary>
 public abstract class CType : LispObject
 {
     public override string ToString() => $"#<CTYPE {ToSpecifier()}>";
+    /// <summary>把 CType 还原为 Lisp 端可读的类型说明符字符串。</summary>
     public abstract string ToSpecifier();
 }
 
-/// <summary>Named built-in type: T, NIL, SYMBOL, INTEGER, NUMBER, etc.</summary>
+/// <summary>命名内建类型：T、NIL、SYMBOL、INTEGER、NUMBER 等。</summary>
 public class NamedType : CType
 {
     public string Name { get; }

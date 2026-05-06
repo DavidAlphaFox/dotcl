@@ -1,10 +1,29 @@
+// ============================================================================
+// Runtime.Sequences.cs — 序列泛操作（CLHS 第 17 章）
+// ----------------------------------------------------------------------------
+// CL 中"序列"涵盖列表、向量、字符串。本文件实现可作用于任意序列的泛函数：
+//   * 高阶：MAP / MAPC / EVERY / SOME / NOTANY / NOTEVERY / REDUCE
+//   * 查找：FIND / FIND-IF / FIND-IF-NOT / POSITION 系列 / SEARCH / MISMATCH
+//   * 计数：COUNT / COUNT-IF / COUNT-IF-NOT
+//   * 过滤：REMOVE / DELETE / SUBSTITUTE / FILL / REPLACE
+//   * 重排：SORT / STABLE-SORT / MERGE / REVERSE / NREVERSE / ROTATE
+//   * 切片：SUBSEQ / CONCATENATE
+//   * 字符串比较：STRING= / STRING< / STRING-EQUAL（见文件顶部段）
+//   * 字符串搜索：SEARCH / MISMATCH 字符串特化版
+// 实现策略：
+//   * 多数函数都按 :test / :test-not / :key / :start / :end / :from-end
+//     等 6+ 关键字参数解析，再按序列种类分派到向量 / 列表 / 字符串路径，
+//     避免强制遍历列表的 O(N) cdr 开销。
+//   * 字符串路径直接用 char[]，避免 LispString 物化。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- String comparison ---
+    // --- 字符串比较 ---
 
-    /// <summary>Coerce a string designator (string, symbol, character) to its string value.</summary>
+    /// <summary>把字符串指示符（string / symbol / character）强制转换为 string 值。</summary>
     public static string AsStringDesignator(LispObject obj, string caller)
     {
         return obj switch

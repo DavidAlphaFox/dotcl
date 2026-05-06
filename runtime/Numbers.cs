@@ -1,14 +1,43 @@
+// ============================================================================
+// Numbers.cs — 数值塔（Number Tower）
+// ----------------------------------------------------------------------------
+// 实现 ANSI CL 完整的数值类型层级：
+//   Number
+//    ├── Real
+//    │    ├── Rational
+//    │    │    ├── Integer
+//    │    │    │    ├── Fixnum   (long, 64-bit 整数)
+//    │    │    │    └── Bignum   (System.Numerics.BigInteger)
+//    │    │    └── Ratio         (有理分数)
+//    │    └── Float
+//    │         ├── SingleFloat   (float, IEEE r4)
+//    │         └── DoubleFloat   (double, IEEE r8)
+//    └── Complex                  (实部 + 虚部)
+//
+// 关键设计：
+//   * Fixnum 对 [-128, 65535] 区间做装箱缓存，热路径上几乎零分配。
+//   * 算术函数（见 Runtime.Arithmetic.cs）按 CLHS 12.1.4.1 做类型收缩 (contagion)：
+//     例如 fixnum + double-float → double-float。
+//   * 所有 Number 都不可变，equals 按数学相等比较（Fixnum 与 Bignum 同值视为相等）。
+// ============================================================================
+
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace DotCL;
 
+/// <summary>数值塔的根。</summary>
 public abstract class Number : LispObject { }
 
+/// <summary>
+/// 64 位有符号整数。Lisp 中的 fixnum 类型——日常算术里数量最大的对象之一。
+/// 因此小整数走静态缓存以摊销分配开销。
+/// </summary>
 public class Fixnum : Number
 {
     public long Value { get; }
 
+    // 小整数装箱缓存：编程中绝大多数算术结果落在这区间内
     private const int CacheMin = -128;
     private const int CacheMax = 65535;
     private const int CacheSize = CacheMax - CacheMin + 1;
@@ -26,6 +55,10 @@ public class Fixnum : Number
         DotCL.Diagnostics.AllocCounter.Inc("Fixnum");
     }
 
+    /// <summary>
+    /// 装箱构造的统一入口。在缓存区间内复用静态实例，否则才 new。
+    /// 编译器发射出的 CIL 调用 Fixnum.Make 而非 new Fixnum(...)，正是为了享受缓存收益。
+    /// </summary>
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Fixnum Make(long value) =>
         (value >= CacheMin && value <= CacheMax) ? Cache[value - CacheMin] : new Fixnum(value);

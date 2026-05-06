@@ -1,8 +1,28 @@
+// ============================================================================
+// Clos.cs — CLOS（Common Lisp 对象系统）核心类型
+// ----------------------------------------------------------------------------
+// 实现 CLHS 第 4 / 7 章定义的对象系统：
+//   * SlotDefinition  — 槽定义（名字、initarg、initform thunk、:allocation）
+//   * StandardClass   — 类元对象（类名、超类、槽列表、precedence list）
+//   * StandardObject  — 实例（类指针 + 槽数组）
+//   * GenericFunction — 泛型函数（包含若干方法）
+//   * Method          — 单个方法（lambda-list、specializers、qualifiers）
+//   * EffectiveMethod — 经 standard-method-combination 组合而成的最终方法
+//
+// 与 Mop.cs 的关系：
+//   * Clos.cs   面向 Lisp 端的 DEFCLASS / DEFGENERIC / DEFMETHOD 等用户接口
+//   * Mop.cs    AMOP（元对象协议）：让用户能子类化 STANDARD-CLASS / STANDARD-METHOD
+//                来自定义槽访问、类初始化、方法组合等行为
+//
+// 实现策略：
+//   * 派发用 hash-cons 缓存 (effective-method 缓存)；
+//   * INITIALIZE-INSTANCE 走完整的 :before / :after / :around 流程；
+//   * 槽访问区分 instance / class allocation。
+// ============================================================================
+
 namespace DotCL;
 
-/// <summary>
-/// CLOS slot definition: name, initarg, initform thunk.
-/// </summary>
+/// <summary>CLOS 槽定义：名字、initarg、initform thunk。</summary>
 public class SlotDefinition : LispObject
 {
     public Symbol Name { get; }

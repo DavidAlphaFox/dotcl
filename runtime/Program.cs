@@ -1,3 +1,16 @@
+// ============================================================================
+// Program.cs — dotcl 进程入口
+// ----------------------------------------------------------------------------
+// Main 在这里做的事情非常少，但每一项都很关键：
+//   1. 启动 ProfileOptimization——使用上次运行采集的方法热度配置文件做并行后台 JIT，
+//      第二次启动起 20~50% 冷启动加速（profile 与程序集绑定，程序集换了会自动失效）。
+//   2. 把真正的 MainInner 跑在一根专门加大栈空间（256 MB）的线程里——某些深度宏展开
+//      （尤其 SBCL 跨编译时）会消耗远超 .NET 默认栈大小（1 MB）。
+//   3. 捕获子线程异常并向上重抛，保留外部退出码语义。
+//
+// 真正的命令行解析、REPL 启动、--asm/--load 等参数处理在 MainInner 中。
+// ============================================================================
+
 using System.Reflection;
 using DotCL.Emitter;
 
@@ -7,15 +20,14 @@ class Program
 {
     static void Main(string[] args)
     {
-        // Parallel background JIT on 2nd+ run using method-use profile from previous run.
-        // First run: StartProfile is a no-op (profile doesn't exist yet). From 2nd run:
-        // cold startup 20-50% faster. Profile is invalidated by .NET when the assembly changes.
+        // 并行后台 JIT：第 2 次起的运行使用上次的方法使用 profile 提前 JIT 热代码。
+        // 首次运行 StartProfile 为 no-op（profile 文件还不存在）；之后冷启动 20-50% 加速。
+        // 程序集变更后 .NET 会自动让 profile 失效。
         var profileDir = AppContext.BaseDirectory;
         System.Runtime.ProfileOptimization.SetProfileRoot(profileDir);
         System.Runtime.ProfileOptimization.StartProfile("dotcl.profile");
 
-        // Run on a thread with a larger stack to handle deeply nested code
-        // (e.g., SBCL cross-compiler macro expansions)
+        // 用更大的栈跑主体——SBCL 跨编译期的宏展开能轻易吃掉 1 MB 默认栈
         const int stackSize = 256 * 1024 * 1024; // 256MB
         Exception? threadException = null;
         var thread = new Thread(() => {

@@ -1,7 +1,21 @@
+// ============================================================================
+// CompilerEnv.cs — 装配器侧的编译期上下文
+// ----------------------------------------------------------------------------
+// CilAssembler 在装配过程中需要跟踪：当前作用域内的变量绑定、BLOCK 标签、
+// TAGBODY 内的 GO 跳转表等。这些都是装配期临时数据结构，本文件集中定义。
+//
+//   * VarKind        变量绑定种类：普通本地 / 装箱本地 / 闭包槽 / 特殊变量
+//   * VarInfo        单个变量的描述符（含 LocalBuilder 或槽位下标）
+//   * LexicalScope   词法作用域链，支持父级回溯查询
+//   * BlockInfo      BLOCK 表达式的退出标签 + 结果槽
+//   * TagbodyInfo    TAGBODY 的标签索引表 + 派发标签
+// ============================================================================
+
 using System.Reflection.Emit;
 
 namespace DotCL.Emitter;
 
+/// <summary>装配期变量分类：普通局部 / 装箱局部 / 闭包槽 / 特殊变量。</summary>
 enum VarKind { Local, Boxed, EnvSlot, Special }
 
 class VarInfo

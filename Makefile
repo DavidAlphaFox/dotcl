@@ -1,5 +1,5 @@
 DOTCL_ROOT := $(dir $(abspath $(lastword $(MAKEFILE_LIST))))
-DOTCL_LISP ?= ros run
+DOTCL_LISP ?= sbcl
 INPUT ?= test/test1.lisp
 STDBUF ?=
 SETSID ?= $(shell which setsid 2>/dev/null)

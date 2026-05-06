@@ -1,7 +1,26 @@
+// ============================================================================
+// Function.cs — 可调用对象（LispFunction）封装
+// ----------------------------------------------------------------------------
+// 一切可调用的 Lisp 函数（DEFUN、LAMBDA、闭包、内建函数）都被包成 LispFunction：
+//   * _func             通用入口：LispObject[] → LispObject
+//   * _closureFunc      闭包入口：(env, args) → LispObject，env 由编译器箱化
+//   * _func0 .. _func8  定参数快路径：避免对常见 0~8 个实参做数组分配
+//   * _nativeFunc1..4   原生 long 参数路径：fixnum 递归不必再装箱（issue #130）
+//   * Environment       闭包捕获的本地槽（LispObject[1] 装箱数组组）
+//   * Sil               原始 SIL 体（DEFUN 时若 dotcl:*save-sil* 为真则保留）
+//
+// 设计动机：Lisp 的多返回值与可变实参语义本质上需要 LispObject[]，但绝大多数
+// 调用都是少量实参；保留多种 _func* 入口可以让 CilAssembler 在编译期选定最廉
+// 价的调用形式，热路径上节省大量数组分配与装箱。
+// ============================================================================
+
 using System.Runtime.CompilerServices;
 
 namespace DotCL;
 
+/// <summary>
+/// Lisp 函数对象。封装多种调用形式，让编译器和运行时按需选择最快路径。
+/// </summary>
 public class LispFunction : LispObject
 {
     private readonly Func<LispObject[], LispObject> _func;
@@ -9,13 +28,13 @@ public class LispFunction : LispObject
     public int Arity { get; }
     public Func<LispObject[], LispObject> RawFunction => _func;
     public object[]? Environment { get; internal set; }
-    // Debug: SIL body stored when dotcl:*save-sil* is true at defun time
+    // 调试支持：DEFUN 时若 dotcl:*save-sil* 为真则把原始指令清单挂在这里
     public LispObject? Sil { get; internal set; }
 
-    // Closure delegate: receives explicit env array
+    // 闭包委托：显式接收编译器构造的 env 数组
     private readonly Func<object[], LispObject[], LispObject>? _closureFunc;
 
-    // Direct-param delegates for 0-8 arg fast path (set by assembler for simple functions)
+    // 0~8 参数定参快路径：CilAssembler 为简单函数填充对应槽位，避免每次调用都新建 LispObject[]
     internal Func<LispObject>? _func0;
     internal Func<LispObject, LispObject>? _func1;
     internal Func<LispObject, LispObject, LispObject>? _func2;
@@ -26,9 +45,8 @@ public class LispFunction : LispObject
     internal Func<LispObject, LispObject, LispObject, LispObject, LispObject, LispObject, LispObject, LispObject>? _func7;
     internal Func<LispObject, LispObject, LispObject, LispObject, LispObject, LispObject, LispObject, LispObject, LispObject>? _func8;
 
-    // Native delegates: long args → LispObject return.
-    // Avoids boxing of ARGUMENTS (the main allocation bottleneck in fixnum recursion).
-    // Return is still LispObject so the body compiles unchanged (#130).
+    // 原生 long 参数委托：避免 fixnum 递归热路径上对实参的装箱开销
+    // 返回值仍是 LispObject，函数体编译路径不需要变（issue #130）
     internal Func<long, LispObject>? _nativeFunc1;
     internal Func<long, long, LispObject>? _nativeFunc2;
     internal Func<long, long, long, LispObject>? _nativeFunc3;

@@ -1,16 +1,38 @@
-;;; cil-forms.lisp — Special forms, functions, control flow
-;;; Part of the CIL compiler (A2 instruction list architecture)
+;;; cil-forms.lisp — 特殊形式、函数、控制流
+;;; ============================================================================
+;;; 文件用途
+;;; ----------------------------------------------------------------------------
+;;; 本文件是 CIL 编译器（A2 指令清单架构）的"形式编译"主体，行数最多
+;;; （~5000 LOC）。它实现的内容包括：
+;;;   * 控制流：IF / COND / AND / OR / WHEN / UNLESS / PROGN / BLOCK / RETURN-FROM
+;;;   * 绑定：LET / LET* / FLET / LABELS / MULTIPLE-VALUE-BIND
+;;;   * 跳转：TAGBODY / GO / CATCH / THROW / UNWIND-PROTECT
+;;;   * 函数：LAMBDA / DEFUN / FUNCTION / APPLY / FUNCALL
+;;;   * 多返回值：VALUES / MULTIPLE-VALUE-CALL / NTH-VALUE
+;;;   * 赋值：SETQ / SETF（一阶展开）
+;;;   * 编译期 / 加载期：EVAL-WHEN
+;;;   * 尾调用优化（TCO）：自递归改写为循环
+;;;
+;;; 与 cil-compiler.lisp 的关系：
+;;;   - cil-compiler.lisp 维护 COMPILE-EXPR 主分派 + 通用工具；
+;;;   - cil-forms.lisp   实现具体的 COMPILE-IF / COMPILE-LET 等。
+;;; 因此每个 COMPILE-* 函数都是"输入 form → 输出指令清单"的纯函数风格。
+;;; ============================================================================
 
 (in-package :dotcl.cil-compiler)
 
-;;; TCO state — must be declared before any function that uses them
-;;; (SBCL needs defvar evaluated before let* can dynamically bind them)
+;;; ----------------------------------------------------------------------------
+;;; TCO（尾调用优化）状态
+;;; ----------------------------------------------------------------------------
+;;; 这些动态变量必须在所有用到它们的函数之前 DEFVAR——SBCL 要求 LET* 动态绑定时
+;;; 名字已经声明为 special。它们记录"当前正在编译哪个函数的自递归"，使得在
+;;; tail position 调用同名函数时可以改写为循环跳转，避免栈深度膨胀。
 (defvar *tco-self-name* nil
-  "Mangled name of function currently being compiled for self-TCO. NIL = disabled.")
+  "正在做自递归 TCO 的函数 mangle 后名；NIL 表示当前禁用 TCO。")
 (defvar *tco-self-symbol* nil
-  "Original symbol of function currently being compiled for self-TCO. NIL = disabled.")
+  "正在做自递归 TCO 的函数原始符号；NIL 表示当前禁用 TCO。")
 (defvar *tco-loop-label* nil
-  "Label name to branch back to for TCO self-call.")
+  "TCO 自调用要跳回的循环标签名。")
 (defvar *tco-param-entries* nil
   "List of (key . boxed-p) in param order, for rewriting TCO self-call args.
    key = gen-local string; boxed-p = T if the local is a LispObject[] box.")

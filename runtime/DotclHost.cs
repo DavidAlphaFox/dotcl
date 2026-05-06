@@ -1,20 +1,29 @@
+// ============================================================================
+// DotclHost.cs — 嵌入 dotcl 到任意 .NET 应用的 API 入口
+// ----------------------------------------------------------------------------
+// 这是给"宿主应用"用的简洁外观（Facade）：MAUI、ASP.NET Core、MonoGame、
+// MCP 服务器等示例项目都通过本类把 dotcl 当作库来初始化、加载核心、跑用户脚本。
+//
+// 与 Program.cs 的区别：
+//   * Program.cs 是 `dotcl` 可执行入口（命令行模式）
+//   * DotclHost 是 SDK 风格的库 API（被宿主进程主动调用）
+//
+// 典型用法：
+//   DotclHost.Initialize();                       // 初始化包/读表/原语
+//   var core = DotclHost.FindCore();              // 找到随程序集打包的 dotcl.core
+//   if (core != null) DotclHost.LoadCore(core);   // 加载编译器 + 标准库
+//   DotclHost.LoadLispFile("main.lisp");          // 跑用户代码
+// 在调用 LoadCore 之前，只能使用 Startup 中暴露的 C# 原语；
+// DOTNET:* / DOTCL:* 等用户级包依赖核心加载完成。
+// ============================================================================
+
 using System.Reflection;
 
 namespace DotCL;
 
 /// <summary>
-/// Minimal embedding API for host applications (MAUI, ASP.NET, etc.) that
-/// want to run dotcl as a library rather than as the main entry point.
-///
-/// Typical sequence:
-///   DotclHost.Initialize();
-///   var core = DotclHost.FindCore();            // bundled dotcl.core
-///   if (core != null) DotclHost.LoadCore(core); // boot compiler + stdlib
-///   DotclHost.LoadLispFile("main.lisp");        // run user Lisp code
-///
-/// Before <see cref="LoadCore"/>, only the C# Startup primitives are
-/// available. User Lisp code (including the DOTNET:* / DOTCL:* packages)
-/// needs the core to be loaded.
+/// 把 dotcl 作为库嵌入宿主应用（MAUI / ASP.NET / MonoGame 等）的极简外观 API。
+/// 详见文件头说明。
 /// </summary>
 public static class DotclHost
 {

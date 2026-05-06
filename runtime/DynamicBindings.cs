@@ -1,5 +1,23 @@
+// ============================================================================
+// DynamicBindings.cs — 特殊变量动态绑定栈
+// ----------------------------------------------------------------------------
+// CL 的特殊变量（DEFVAR / DEFPARAMETER / (declare special)）使用动态作用域：
+//   (let ((*x* 1)) (foo))   ;; foo 内部观察到 *x* = 1
+// 本类实现"先压栈、退出时恢复"的运行期机制。
+//
+// 关键设计：
+//   * 每个线程独立——所有数组都用 [ThreadStatic]，多线程下互不干扰
+//     （契合 CLHS 关于动态变量按线程隔离的语义）。
+//   * 用并行的 _syms[] 与 _vals[] 数组而非每个 Symbol 单独栈节点，
+//     压栈 / 弹栈都是 O(1) 数组写入，零分配（容量不足才 Grow）。
+//   * UnboundSentinel 标识"未绑定"，区别于 NIL；MAKUNBOUND 使用它。
+//   * 与 Symbol.DynamicSaved 的关系：DynamicSaved 不同步，仅作为内省辅助；
+//     当前权威栈是这里的 _syms/_vals。
+// ============================================================================
+
 namespace DotCL;
 
+/// <summary>线程本地的特殊变量动态绑定栈。</summary>
 public static class DynamicBindings
 {
     public static readonly LispObject Unbound = new UnboundSentinel();

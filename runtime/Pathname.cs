@@ -1,5 +1,24 @@
+// ============================================================================
+// Pathname.cs — Lisp 路径名对象
+// ----------------------------------------------------------------------------
+// CL 把 "文件路径" 抽象成结构化的六元组：
+//   (host, device, directory, name, type, version)
+// 而非朴素字符串。这种抽象的好处是可在不同操作系统 / 文件系统语法间转换：
+//   * Windows 的 C:\foo\bar.lisp     vs.   POSIX 的 /foo/bar.lisp
+//   * 逻辑路径名（CL:LOGICAL-PATHNAME）可经 TRANSLATE-LOGICAL-PATHNAME 映射
+//
+// 每个组件可能是：
+//   * LispString    — 普通字面量
+//   * Symbol        — :WILD、:WILD-INFERIORS、:UP、:RELATIVE、:ABSOLUTE 等
+//   * NIL           — 缺省 / 未设定
+//
+// 操作算法（NAMESTRING、MERGE-PATHNAMES、TRANSLATE-PATHNAME 等）位于
+// Runtime.Pathnames.cs。
+// ============================================================================
+
 namespace DotCL;
 
+/// <summary>Lisp 路径名：六元组结构化文件路径表示。</summary>
 public class LispPathname : LispObject
 {
     public LispObject? Host { get; }

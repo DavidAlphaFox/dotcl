@@ -1,8 +1,27 @@
+// ============================================================================
+// ControlFlow.cs — 非局部跳转的运行期支撑
+// ----------------------------------------------------------------------------
+// CL 有几种"非局部跳转"原语：
+//   * BLOCK / RETURN-FROM     — 跳出某个具名词法块
+//   * TAGBODY / GO            — 在标签之间跳转
+//   * CATCH / THROW           — 跨函数边界的动态非局部跳转
+// 这些跳转穿越 .NET 栈帧时只能借助"异常机制"实现：本文件定义这些专用异常
+//   * BlockReturnException     — RETURN-FROM 的载体；按 Tag 引用相等匹配
+//   * GoException              — GO 的载体；同样按 tag 对象身份识别
+//   * CatchThrowException      — THROW 的载体；按 EQ 比较 tag 值
+//
+// 设计要点：
+//   * Tag 一律用引用相等比较——每次进入 BLOCK 都 new 一个对象，避免与外层
+//     重名块串扰；TAGBODY 同理。
+//   * 异常带有 Value 载荷：RETURN-FROM 与 THROW 携带返回值；GO 不带值。
+//   * 这些异常**故意不继承 LispCondition**，避免被用户写的 (handler-case t ...)
+//     无意捕获——CL 标准明确要求非局部跳转不可被普通条件处理器拦截。
+// ============================================================================
+
 namespace DotCL;
 
 /// <summary>
-/// Exception for block/return-from non-local exit.
-/// Tag is compared by reference identity (each block creates a unique object).
+/// BLOCK / RETURN-FROM 非局部跳转用异常。Tag 按引用相等匹配（每个 BLOCK 唯一）。
 /// </summary>
 public class BlockReturnException : Exception
 {

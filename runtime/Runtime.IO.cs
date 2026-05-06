@@ -1,10 +1,26 @@
+// ============================================================================
+// Runtime.IO.cs — 流 I/O 与 READ / WRITE 体系
+// ----------------------------------------------------------------------------
+// 整个文件 ~3400 LOC，覆盖 ANSI CL 第 21 / 22 章的 I/O 与漂亮打印（pprint）：
+//   * 文件 / 字符串 / 双向 / 合成流的 OPEN / CLOSE / READ / WRITE
+//   * READ-CHAR / PEEK-CHAR / UNREAD-CHAR / READ-LINE
+//   * READ / READ-FROM-STRING / READ-PRESERVING-WHITESPACE
+//   * WRITE / WRITE-TO-STRING / PRINT / PRINC / PPRINT
+//   * 漂亮打印：~_ ~/ <pprint-newline> 类指令、tab/对齐
+//   * FORCE-OUTPUT / FINISH-OUTPUT / CLEAR-INPUT
+//   * (with-open-file ...) 的运行期支撑
+//
+// 文件顶部用若干 [ThreadStatic] 维护 pretty-print 状态（当前列、缩进栈、
+// 行宽等），以便嵌套打印时正确绑定/恢复。
+// ============================================================================
+
 using System.Numerics;
 
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Pretty Printing State ---
+    // --- 漂亮打印状态 ---
     [ThreadStatic] private static int _pprintColumn;        // current column position
     [ThreadStatic] private static int _pprintBlockColumn;   // column where current logical block started
     public static int _pprintBlockColumnPublic => _pprintBlockColumn;

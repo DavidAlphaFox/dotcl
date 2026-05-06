@@ -1,3 +1,20 @@
+// ============================================================================
+// Runtime.Misc.cs — "其他"内建集合
+// ----------------------------------------------------------------------------
+// 这是装"暂时归类不进任何主题文件"的内建函数的大杂烩，~3700 LOC。常见内容：
+//   * 编译器宏注册表（DEFINE-COMPILER-MACRO）
+//   * GENSYM / GENTEMP
+//   * GET-INTERNAL-REAL-TIME / GET-UNIVERSAL-TIME 等时间函数
+//   * 字符 / 字符串杂项（CHAR-CODE / NAME-CHAR / DIGIT-CHAR-P 等）
+//   * 进程相关（QUIT / GET-PID / RUN-PROCESS / GETENV / ARGV）
+//   * INSPECT / DESCRIBE 的内省辅助
+//   * SBCL 兼容的 DOCUMENTATION / FUNCTION-LAMBDA-EXPRESSION
+//   * READ-EVAL-PRINT 单步辅助
+//
+// 一旦本文件中的某个主题膨胀到独立成一类（比如时间 / 进程），就会被抽出为
+// 单独的 Runtime.* 文件。
+// ============================================================================
+
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Runtime.CompilerServices;
@@ -6,8 +23,8 @@ namespace DotCL;
 
 public static partial class Runtime
 {
-    // Compiler macro functions registered via define-compiler-macro.
-    // ConcurrentDictionary for thread-safe concurrent DEFUN/registration (#83).
+    // 通过 DEFINE-COMPILER-MACRO 注册的编译器宏；
+    // ConcurrentDictionary 让并发 DEFUN/注册不至于损坏表（issue #83）。
     private static readonly ConcurrentDictionary<Symbol, LispFunction> _compilerMacroFunctions = new();
     private static readonly ConcurrentDictionary<Symbol, LispFunction> _setfCompilerMacros = new();
 

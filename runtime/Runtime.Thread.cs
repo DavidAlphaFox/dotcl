@@ -1,8 +1,22 @@
+// ============================================================================
+// Runtime.Thread.cs — 线程 / 互斥量 / 条件变量（bordeaux-threads 兼容）
+// ----------------------------------------------------------------------------
+// 提供 bordeaux-threads（CL 社区事实标准的并发库）期待的全套 API：
+//   * MAKE-THREAD / DESTROY-THREAD / JOIN-THREAD / CURRENT-THREAD
+//   * MAKE-LOCK / WITH-LOCK-HELD / RECURSIVE-LOCK
+//   * MAKE-CONDITION-VARIABLE / CONDITION-WAIT / CONDITION-NOTIFY
+//   * THREAD-ALIVE-P / THREAD-NAME
+//
+// 实现要点：
+//   * 每个 LispThread 拿一个 .NET Thread；动态绑定使用 [ThreadStatic]，
+//     因此不同 Lisp 线程间动态变量天然隔离（满足 bordeaux 期望的语义）。
+//   * 锁实现选择 .NET 的 lock(this) / Monitor.Enter，不是用 Mutex
+//     （Mutex 跨进程 / 性能更慢）。
+// ============================================================================
+
 namespace DotCL;
 
-/// <summary>
-/// Wraps a .NET Thread as a Lisp object.
-/// </summary>
+/// <summary>把 .NET Thread 包装为 LispObject。</summary>
 public class LispThread : LispObject
 {
     public Thread Thread { get; }

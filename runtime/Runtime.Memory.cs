@@ -1,10 +1,24 @@
+// ============================================================================
+// Runtime.Memory.cs — 原生内存操作（cffi-sys 后端）
+// ----------------------------------------------------------------------------
+// 提供 cffi（Common Foreign Function Interface）所需的低层内存原语：
+//   dotnet:alloc-mem    — Marshal.AllocHGlobal
+//   dotnet:free-mem     — Marshal.FreeHGlobal
+//   dotnet:mem-read     — 按指定基本类型从指针读取
+//   dotnet:mem-write    — 按指定基本类型写入指针
+//   dotnet:mem-copy / mem-set
+//
+// 这些 API 直接暴露 unsafe 指针，主要服务 cffi-grovel / cl+ssl 这类
+// 已有 cffi 后端的旧库。常规用户更应该用 Runtime.FFI.cs 提供的高层 FFI。
+// ============================================================================
+
 namespace DotCL;
 
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// Native memory operations for cffi-sys backend.
-/// Exposed as dotnet:alloc-mem, dotnet:free-mem, dotnet:mem-read, dotnet:mem-write, etc.
+/// 为 cffi-sys 后端提供的原生内存操作。
+/// 暴露为 dotnet:alloc-mem / dotnet:free-mem / dotnet:mem-read / dotnet:mem-write 等。
 /// </summary>
 public static partial class Runtime
 {

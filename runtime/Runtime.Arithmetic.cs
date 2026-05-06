@@ -1,10 +1,25 @@
+// ============================================================================
+// Runtime.Arithmetic.cs — 数值塔上的算术与比较
+// ----------------------------------------------------------------------------
+// 实现 +/-/*/ / EXPT / FLOOR / TRUNCATE / MOD / REM / GCD / LCM / =/</…
+// 等所有 ANSI 数值原语。核心难点：在 Fixnum / Bignum / Ratio / SingleFloat /
+// DoubleFloat / Complex 之间按 CLHS 12.1.4.1 的"类型收缩 (contagion)"规则
+// 自动提升类型，并在溢出时从 fixnum 自动转 bignum。
+//
+// 性能要点：
+//   * 所有热路径都用 [MethodImpl(AggressiveInlining)] 或显式分支提示。
+//   * fixnum + fixnum 走原生 long 加 + 溢出检查（Math.AddOverflow），
+//     仅在溢出时才落到 BigInteger 慢路径。
+//   * 浮点路径用原生 double / float，避免装箱临时对象。
+// ============================================================================
+
 using System.Runtime.CompilerServices;
 
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Arithmetic (backward compat + number tower) ---
+    // --- 算术（向下兼容 + 数值塔实现） ---
 
     public static LispObject Add(LispObject a, LispObject b)
     {

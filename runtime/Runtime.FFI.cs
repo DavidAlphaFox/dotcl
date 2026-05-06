@@ -1,3 +1,17 @@
+// ============================================================================
+// Runtime.FFI.cs — 调用本地动态库的外部函数接口
+// ----------------------------------------------------------------------------
+// 通过 NativeLibrary 加载 .so / .dll / .dylib，然后用 DynamicMethod + calli
+// 在运行期合成对应签名的 P/Invoke 桥。这样 Lisp 端可以在不预先生成 C# 绑定
+// 的情况下直接调用 libc / OpenGL / SDL 等本地函数：
+//   (dotnet-ffi:declare-function "puts" :int (:c-string))
+//   (dotnet-ffi:call "puts" "Hello")
+//
+// 与 Runtime.DotNet.cs 区别：
+//   * Runtime.DotNet.cs  调用受 .NET 反射元数据描述的托管 / 互操作类型；
+//   * Runtime.FFI.cs     调用纯 C ABI 的本地函数，无元数据，需用户标注签名。
+// ============================================================================
+
 namespace DotCL;
 
 using System.Reflection;
@@ -5,7 +19,7 @@ using System.Reflection.Emit;
 using System.Runtime.InteropServices;
 
 /// <summary>
-/// Dynamic native FFI via NativeLibrary + DynamicMethod + calli.
+/// 通过 NativeLibrary + DynamicMethod + calli 实现动态本地 FFI。
 /// Supports (dotcl::%ffi-call dll func arg-types ret-type &rest args).
 /// </summary>
 static class NativeFFI

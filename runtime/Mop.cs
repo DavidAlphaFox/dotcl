@@ -1,14 +1,16 @@
-// MOP (Meta-Object Protocol) wrappers — DOTCL-MOP package.
+// ============================================================================
+// Mop.cs — 元对象协议（Meta-Object Protocol，AMOP）封装
+// ----------------------------------------------------------------------------
+// 这里把 dotcl 现有的 CLOS 内省能力暴露给 DOTCL-MOP 包，让 closer-mop 的
+// #+dotcl 分支以及 fork 中的 closer-dotcl.lisp 能 :import-from :dotcl-mop
+// 直接拿到 AMOP API（issue #144 第一阶段）。
 //
-// Phase 1 of #144: expose dotcl's existing CLOS introspection so that
-// closer-mop's #+dotcl arm (and our fork's closer-dotcl.lisp) can
-// (:import-from :dotcl-mop ...) the AMOP API.
-//
-// This file does NOT implement protocol functions that change CLOS
-// semantics (compute-discriminating-function, make-method-lambda, etc.).
-// Stubs are provided where the API is queried but customization isn't
-// supported yet — calling them will signal an error directing the user
-// to file an issue.
+// 注意：本文件**不实现**会改变 CLOS 语义的协议函数
+// （COMPUTE-DISCRIMINATING-FUNCTION、MAKE-METHOD-LAMBDA 等）。
+// 这些 API 暂以"占位 stub"形式存在：调用时会信号错误并提示用户提交 issue。
+// 也就是说，dotcl 当前提供"内省级 MOP"，尚未提供"自定义级 MOP"。
+// ============================================================================
+
 namespace DotCL;
 
 public static class Mop

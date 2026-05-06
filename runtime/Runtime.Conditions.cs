@@ -1,8 +1,22 @@
+// ============================================================================
+// Runtime.Conditions.cs — 条件系统的运行时动作
+// ----------------------------------------------------------------------------
+// 与 Conditions.cs（数据载体）成对出现：本文件实现"动作"侧——
+//   * SIGNAL / ERROR / WARN / CERROR
+//   * HANDLER-BIND / HANDLER-CASE
+//   * RESTART-CASE / WITH-CONDITION-RESTARTS / INVOKE-RESTART
+//   * COMPUTE-RESTARTS / FIND-RESTART
+//   * IGNORE-ERRORS（HANDLER-CASE 的便利包装）
+//
+// 处理器栈与重启栈走 [ThreadStatic] 链，类似 DynamicBindings 的设计。
+// 当条件最终未被处理（栈底也没有匹配 handler），转入 Debugger.Enter。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Error ---
+    // --- ERROR ---
 
     public static LispObject LispError(LispObject msg)
     {

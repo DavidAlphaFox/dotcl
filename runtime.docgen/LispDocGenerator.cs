@@ -1,3 +1,29 @@
+// ============================================================================
+// LispDocGenerator.cs — Roslyn 源生成器：抽取 [LispDoc] 文档串
+// ----------------------------------------------------------------------------
+// 这是 runtime.docgen 项目的唯一源文件，作为 Roslyn 源生成器在编译运行时项目
+// 时被调用。它遍历所有标了 [LispDoc("name")] 特性的 C# 方法，抽取方法上方的
+//   /// <lispdoc>  ... </lispdoc>
+// XML 元素，并把它们组织成一个 Register() 方法发射进 GeneratedDocs.g.cs。
+//
+// 之后 dotcl 启动期一次性调用 GeneratedDocs.Register()，把全部内建函数文档
+// 字符串绑定到对应 Symbol 的 documentation 槽——使得 Lisp 端可以：
+//   (documentation 'car 'function) ; => "Returns the first element ..."
+//
+// 设计动机：
+//   * 让文档字符串与 C# 方法的源码"贴在一起"，避免分散维护
+//   * 所有抽取在编译期完成，启动期零反射、零字符串解析开销
+//   * 通过 [Generator] 接入 Roslyn 增量编译，零外部工具依赖
+//
+// 输入示例：
+//   /// <lispdoc>Returns the car of LIST.</lispdoc>
+//   [LispDoc("car")]
+//   public static LispObject Car(LispObject list) { ... }
+//
+// 输出（GeneratedDocs.g.cs 的一行）：
+//   docs["CAR"] = "Returns the car of LIST.";
+// ============================================================================
+
 using Microsoft.CodeAnalysis;
 using Microsoft.CodeAnalysis.CSharp;
 using Microsoft.CodeAnalysis.CSharp.Syntax;
@@ -9,6 +35,10 @@ using System.Xml.Linq;
 
 namespace DotCL.Generators;
 
+/// <summary>
+/// Roslyn 源生成器：从 [LispDoc] 标注抽取 &lt;lispdoc&gt; XML 注释，
+/// 编译期生成 GeneratedDocs.Register() 把文档串绑到 Lisp 符号上。
+/// </summary>
 [Generator]
 public class LispDocGenerator : ISourceGenerator
 {

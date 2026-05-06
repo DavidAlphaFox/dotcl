@@ -1,8 +1,23 @@
+// ============================================================================
+// Runtime.Pathnames.cs — 路径名算法
+// ----------------------------------------------------------------------------
+// 实现 CLHS 第 19 章定义的路径名 / 文件 API：
+//   * MAKE-PATHNAME / PATHNAME / PARSE-NAMESPACE / NAMESTRING
+//   * PATHNAME-HOST / -DEVICE / -DIRECTORY / -NAME / -TYPE / -VERSION
+//   * MERGE-PATHNAMES / TRANSLATE-PATHNAME / TRANSLATE-LOGICAL-PATHNAME
+//   * DIRECTORY / TRUENAME / PROBE-FILE / FILE-WRITE-DATE / FILE-AUTHOR
+//   * RENAME-FILE / DELETE-FILE / DELETE-DIRECTORY-AND-FILES
+//   * 逻辑路径名翻译表 LOGICAL-PATHNAME-TRANSLATIONS
+//
+// 跨平台细节：内部把所有路径"规范化"为 POSIX 风格（"/" 分隔符），仅在
+// 跟 .NET API 交互的边缘做 OS 风格转换；这避免了 Windows / Unix 双向地狱。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Pathname operations ---
+    // --- 路径名操作 ---
 
     public static LispObject MakePathname(LispObject[] args)
     {

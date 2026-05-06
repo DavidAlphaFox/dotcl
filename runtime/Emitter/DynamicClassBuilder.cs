@@ -1,11 +1,31 @@
+// ============================================================================
+// DynamicClassBuilder.cs — 运行期定义具名 .NET 类
+// ----------------------------------------------------------------------------
+// 本文件实现 (dotnet:define-class ...) 宏背后的核心：在运行期通过
+// AssemblyBuilder + TypeBuilder 发射一个真正的 public CLR 类型，可直接被
+// XAML、ASP.NET、MAUI、序列化器等基于反射的框架识别。
+//
+// 之所以"具名公共类"而非"匿名 lambda"，是为了让 .NET 端框架能正常工作：
+//   * MAUI 数据绑定需要 INotifyPropertyChanged 接口与具名属性
+//   * ASP.NET 控制器需要具名公共类 + 公共方法
+//   * XAML 需要 x:Name 的具名公共字段
+//   * 反射/序列化要求是稳定的具名类型
+//
+// 演进路线（每一步都对应一个 issue 编号 D77x）：
+// ============================================================================
+
 using System.Reflection;
 using System.Reflection.Emit;
 
 namespace DotCL.Emitter;
 
 /// <summary>
-/// Runtime emission of named public .NET classes via AssemblyBuilder +
-/// TypeBuilder. Part of the defclass-cil roadmap:
+/// 通过 AssemblyBuilder + TypeBuilder 在运行期发射具名 public .NET 类。
+/// 详见文件头说明。defclass-cil 历史路线：
+/// </summary>
+/// <remarks>
+/// Runtime emission of named public .NET classes via AssemblyBuilder + TypeBuilder.
+/// Part of the defclass-cil roadmap:
 ///   D771 — Step 1: named class, default ctor, fixed Greet() method
 ///   D772 — Step 2: optional base class (SetParent + base ctor call)
 ///   D773 — Step 3: optional public instance fields (XAML x:Name targets)

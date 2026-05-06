@@ -1,11 +1,24 @@
+// ============================================================================
+// Runtime.WinForms.cs — Windows Forms 线程互操作
+// ----------------------------------------------------------------------------
+// Windows Forms 严格要求所有控件操作必须在 STA UI 线程上完成，否则会抛出
+// InvalidOperationException ("Cross-thread operation not valid")。
+// 本文件提供两条把 Lisp lambda 调度到 UI 线程的桥：
+//   * dotnet:ui-invoke   阻塞调用：Lisp 线程等到 UI 线程跑完 lambda 才继续；
+//                        异常通过 ExceptionDispatchInfo 在原栈上重抛。
+//   * dotnet:ui-post     异步派发：把 lambda 挤进 UI 线程消息队列后立即返回。
+//
+// 仅 Windows 上有效；跨平台代码应使用 MAUI / Avalonia 自带的派发原语。
+// ============================================================================
+
 using System.Runtime.ExceptionServices;
 
 namespace DotCL;
 
 /// <summary>
-/// STA UI thread support for Windows Forms.
-/// dotnet:ui-invoke runs a Lisp lambda on the STA thread and returns the result.
-/// dotnet:ui-post   runs a Lisp lambda on the STA thread without waiting.
+/// 为 Windows Forms 提供 STA UI 线程支持。
+/// dotnet:ui-invoke 在 STA 线程上跑 Lisp lambda 并返回结果；
+/// dotnet:ui-post   在 STA 线程上跑 lambda 但不等待。
 /// </summary>
 internal static class DotNetWinForms
 {

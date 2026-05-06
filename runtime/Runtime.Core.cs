@@ -1,9 +1,22 @@
+// ============================================================================
+// Runtime.Core.cs — 核心原语
+// ----------------------------------------------------------------------------
+// 包含真正"绕不过去"的核心 API：
+//   * EVAL / LOAD / COMPILE / COMPILE-FILE
+//   * FUNCALL / APPLY / FUNCTION / FBOUNDP
+//   * SETF 基础设施：RPLACA / RPLACD / SET-SYMBOL-VALUE / SET-SYMBOL-FUNCTION
+//   * 编译期/加载期协同：MACROEXPAND / MACROEXPAND-1 / SPECIAL-OPERATOR-P
+//   * 全局变量：GENSYM / *PACKAGE* 等的访问辅助
+//
+// 这些 API 几乎被运行时其他所有部分依赖，是真正的"内核 API 层"。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
 
-    // --- Setf support ---
+    // --- SETF 支持 ---
 
     public static LispObject Rplaca(LispObject cons, LispObject val)
     {

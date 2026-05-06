@@ -1,11 +1,28 @@
+// ============================================================================
+// Runtime.Type.cs — TYPEP / SUBTYPEP 与类型说明符解析
+// ----------------------------------------------------------------------------
+// 实现 CL 第 4 章关于类型系统的全部运行时逻辑：
+//   * TYPEP / TYPE-OF / SUBTYPEP / COERCE
+//   * DEFTYPE 注册的类型扩展器（TypeExpanders 表）
+//   * 类型说明符 → CType 的解析（见 CType.cs 类层级）
+//   * 复合类型代数：(AND ...) / (OR ...) / (NOT ...) / (MEMBER ...) / (SATISFIES f)
+//   * 区间类型：(INTEGER lo hi) / (REAL lo hi) / (FLOAT lo hi)
+//   * 数组 / 向量 / 字符串等带元素 / 维度信息的复合类型
+//   * EQL specializer：(EQL value) 用于 CLOS 方法分派
+//
+// 性能要点：
+//   * 类型说明符首次出现时解析为 CType 并缓存，后续 TYPEP 直接对 CType 比较；
+//   * SUBTYPEP 的代数判定保守地返回 (NIL NIL)（"不知道"），避免假阳性。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Type expanders (registered by deftype) ---
+    // --- 类型扩展器（由 DEFTYPE 注册） ---
     public static Dictionary<string, LispObject> TypeExpanders = new();
 
-    // --- Typep ---
+    // --- TYPEP ---
 
     public static bool IsTrueTypep(LispObject obj, LispObject typeSpec) => Typep(obj, typeSpec) is not Nil;
 

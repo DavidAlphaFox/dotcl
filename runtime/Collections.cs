@@ -1,14 +1,33 @@
+// ============================================================================
+// Collections.cs — 复合数据结构基础类型
+// ----------------------------------------------------------------------------
+// 收纳一组小型集合 / 复合对象类型：
+//   * LispStruct       DEFSTRUCT 实例（类型名 + 槽数组）
+//   * LispVector       通用 LispObject[] 向量（可调整 / 带填充指针）
+//   * LispBitVector    位向量（基于 BitArray 后端）
+//   * LispCharVector   字符向量（特殊化的 LispVector）
+//   * LispHashTable    哈希表（:test eq/eql/equal/equalp）
+//
+// 与 Runtime.Collections.cs 的关系：本文件定义"对象本身"，操作算法位于
+// Runtime.Collections.cs / Runtime.Arrays.cs / Runtime.Sequences.cs。
+//
+// LispStruct 的 _internCache：在 FASL 反序列化时，依据"完全相同的槽组合"
+// 复用同一个 LispStruct 实例，从而保证 (eq a b) 在跨编译单元加载后仍成立
+// （CL 标准对此并不强制，但常被现实代码依赖）。WeakReference 保护它不阻止 GC。
+// ============================================================================
+
 using System.Collections.Concurrent;
 
 namespace DotCL;
 
+/// <summary>DEFSTRUCT 实例：类型名 + 槽数组。</summary>
 public class LispStruct : LispObject
 {
     public Symbol TypeName { get; }
     public LispObject[] Slots { get; }
 
-    // Intern cache for EQ-preserving FASL deserialization.
-    // Uses WeakReference values so GC can collect structs no longer referenced elsewhere.
+    // FASL 反序列化用的 EQ 保持缓存。
+    // WeakReference 让无外部引用的实例可被 GC 回收，避免长进程泄漏。
     private static readonly ConcurrentDictionary<string, WeakReference<LispStruct>> _internCache = new();
 
     public LispStruct(Symbol typeName, LispObject[] slots)

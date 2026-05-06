@@ -1,9 +1,27 @@
+// ============================================================================
+// MultipleValues.cs — 多返回值（MV）支持
+// ----------------------------------------------------------------------------
+// CL 允许函数返回 0 个、1 个或多个值。一般 .NET 调用栈上每个方法只能
+// 返回单一对象，因此 dotcl 用 MvReturn 这个轻包装把多值"塞进单返回值槽"。
+//
+// 协议：
+//   * (VALUES)        → MvReturn(空数组)
+//   * (VALUES x)      → 直接返回 x（不包装），等价于普通单值返回
+//   * (VALUES x y)    → MvReturn([x, y])
+//   * 编译器在不需要 MV 的位置（如 IF 的条件、PROGN 的非末尾）会插入
+//     UnwrapMv 取出主值（第一个），丢弃其余。
+//   * MULTIPLE-VALUE-LIST / MULTIPLE-VALUE-BIND / NTH-VALUE 等
+//     在消费 MV 前不会 unwrap。
+//
+// 这种设计使得"主值"路径仍是直接的 LispObject，不引入额外分配——只有
+// 真正发生多值时才装箱 MvReturn。
+// ============================================================================
+
 namespace DotCL;
 
 /// <summary>
-/// Wrapper that carries multiple return values through the stack.
-/// Created by (values ...) with 0 or 2+ args; consumed by multiple-value-list etc.
-/// At non-MV consumption points, the compiler inserts UnwrapMv to extract the primary value.
+/// 把多返回值塞进单返回值槽的包装；由 (VALUES ...) 在 0 或 2+ 实参时构造。
+/// 非 MV 消费点会被编译器插入的 UnwrapMv 解包成主值。
 /// </summary>
 public class MvReturn : LispObject
 {

@@ -1,11 +1,33 @@
+// ============================================================================
+// FaslAssembler.cs — COMPILE-FILE 后端：把指令清单写成 .fasl 程序集
+// ----------------------------------------------------------------------------
+// FASL = "Fast Loadable" 文件。这里 dotcl 选择直接把 .fasl 实现为标准的
+// .NET 程序集 (.dll)，从而能：
+//   * 享受 CLR JIT/R2R 的所有优化
+//   * 通过普通的 Assembly.Load / LoadFrom 加载
+//   * 经 ReadyToRun 工具预 JIT，缩短启动时间
+//
+// 实现关键：
+//   * 使用 .NET 9+ 引入的 PersistedAssemblyBuilder——能在内存里生成可序列化
+//     到磁盘的 PE 程序集（DynamicMethod 不能落盘）。
+//   * 由于装配后不再有运行期常量池，所有字面量必须"内联"到 IL（见 CilAssembler
+//     的 _faslMode 分支）。
+//   * 函数注册改为通过模块初始化器 _initIl 把方法委托登记到 Symbol.Function。
+//
+// FASL 与普通编译的关系：
+//   * 普通模式 (CilAssembler) 走 DynamicMethod，启动期最快；
+//   * FASL 模式 (FaslAssembler) 走持久化程序集，加载期最快、可缓存到磁盘。
+//   两条路径共用同一份 SIL 指令清单格式。
+// ============================================================================
+
 using System.Reflection;
 using System.Reflection.Emit;
 
 namespace DotCL.Emitter;
 
 /// <summary>
-/// Compiles SIL instruction lists into a persisted .NET assembly (.fasl).
-/// Uses PersistedAssemblyBuilder (.NET 9+) to emit static methods.
+/// 把 SIL 指令清单编译成可持久化的 .NET 程序集（.fasl）。
+/// 基于 .NET 9+ 的 PersistedAssemblyBuilder 输出静态方法。
 /// </summary>
 public class FaslAssembler
 {

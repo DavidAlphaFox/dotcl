@@ -1,9 +1,30 @@
+// ============================================================================
+// Conditions.cs — 条件对象层级
+// ----------------------------------------------------------------------------
+// CL 的条件系统（CLHS 第 9 章）比一般语言的 try/catch 强大得多：
+//   * 信号（SIGNAL/ERROR/WARN）与处理（HANDLER-CASE/HANDLER-BIND）分离
+//   * 重启（RESTART-CASE/INVOKE-RESTART）允许从错误现场恢复，而非只能展开栈
+//   * 条件本身是数据对象，可以被检查、传递、自定义类型层级
+//
+// LispCondition 是这一切的具体载体：
+//   * Message              错误消息文本
+//   * ConditionTypeName    类型名（TYPE-OF / TYPEP 用）
+//   * FormatControl/Args   原始 (error "format ~A" arg) 的素材
+//   * 其他 *Ref 字段       特定子类型携带的额外元数据
+//                          （PackageRef → PACKAGE-ERROR；FileErrorPathnameRef → FILE-ERROR；…）
+//
+// 与 Runtime.Conditions.cs 的关系：
+//   * Conditions.cs       定义条件对象本身（数据）
+//   * Runtime.Conditions.cs 实现 SIGNAL / HANDLER-BIND / RESTART-CASE 等动作
+// ============================================================================
+
 namespace DotCL;
 
+/// <summary>Lisp 条件对象：错误 / 警告 / 简单消息的数据载体。</summary>
 public class LispCondition : LispObject
 {
     public string Message { get; }
-    /// <summary>CL condition type name (used for TYPE-OF). Defaults to "CONDITION".</summary>
+    /// <summary>条件类型名（TYPE-OF 用）。默认 "CONDITION"。</summary>
     public string ConditionTypeName { get; set; } = "CONDITION";
     /// <summary>Original format control string (for simple-condition-format-control).</summary>
     public LispObject FormatControl { get; set; } = Nil.Instance;

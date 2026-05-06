@@ -1,8 +1,25 @@
+// ============================================================================
+// GrayStream.cs — Gray Streams 协议（基于 CLOS 的可扩展 I/O）
+// ----------------------------------------------------------------------------
+// Gray Streams 是 Common Lisp 社区发明的事实标准协议：用户可定义自己的流类，
+// 通过实现一组泛型函数（STREAM-READ-CHAR / STREAM-WRITE-CHAR / 等）来自定义
+// I/O 行为——例如把字符串流、网络流、压缩流统一成 STREAM 接口。
+//
+// 本文件是 .NET 端到 Lisp 端的"桥"：
+//   * 当 .NET 代码（如 FORMAT、READ-LINE）写入 / 读取一个 Gray 流对象时，
+//     这里会调用对应的 DOTCL-GRAY:STREAM-WRITE-CHAR 等泛型函数。
+//   * GrayStreamLookup.GrayOrCl 优先在 DOTCL-GRAY 包查找泛型函数，找不到再回落
+//     到 CL 包——支持只在 contrib/dotcl-gray 加载后才启用 Gray 行为。
+//
+// 完整的协议实现位于 contrib/dotcl-gray/，本文件只是 .NET 侧的胶水。
+// ============================================================================
+
 using System.Text;
 using DotCL.Emitter;
 
 namespace DotCL;
 
+/// <summary>Gray Streams 桥的符号查找辅助。</summary>
 internal static class GrayStreamLookup
 {
     /// <summary>Prefer the DOTCL-GRAY:NAME generic function, fall back to CL:NAME

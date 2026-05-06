@@ -1,10 +1,30 @@
-;;; cil-macros.lisp — Standard macro definitions
-;;; Part of the CIL compiler (A2 instruction list architecture)
+;;; cil-macros.lisp — 标准宏定义集
+;;; ============================================================================
+;;; 文件用途
+;;; ----------------------------------------------------------------------------
+;;; 本文件实现 dotcl 自带的"系统宏"——也就是那些不需要内置进编译器主分派、
+;;; 完全可以用 Lisp 自己展开成更基本形式的宏。它们在编译器加载期一次性安装到
+;;; *MACROS* 哈希表中，之后任何 COMPILE-EXPR 看到对应符号都会调用它们做展开。
+;;;
+;;; 涵盖的宏（按主题）：
+;;;   * 解构与多值：DESTRUCTURING-BIND、MULTIPLE-VALUE-LIST、MULTIPLE-VALUE-SETQ
+;;;   * 迭代：DO、DO*、DOTIMES、DOLIST、DO-SYMBOLS、DO-EXTERNAL-SYMBOLS
+;;;   * 条件 / 控制流：CASE、TYPECASE、ECASE、ETYPECASE、ASSERT、CHECK-TYPE、
+;;;                   PSETQ、PROG、PROG*、PROG1、PROG2
+;;;   * 错误处理：HANDLER-CASE、HANDLER-BIND（部分内联）、IGNORE-ERRORS、
+;;;              RESTART-CASE、WITH-CONDITION-RESTARTS
+;;;   * 工具：WITH-OPEN-FILE、WITH-OPEN-STREAM、WITH-OUTPUT-TO-STRING、
+;;;          WITH-INPUT-FROM-STRING、WITH-SLOTS、WITH-ACCESSORS
+;;;
+;;; 设计要点：所有宏都直接展开到更原始形式（最终落到 cil-forms.lisp 处理的特殊算子），
+;;; 不调用任何 .NET API；因此它们既能在跨编译期由 SBCL 展开，也能在自托管期由
+;;; dotcl 展开，行为一致。
+;;; ============================================================================
 
 (in-package :dotcl.cil-compiler)
 
 ;;; ============================================================
-;;; Standard macros (installed at compile-time load)
+;;; 标准宏（编译器加载期一次性安装）
 ;;; ============================================================
 
 ;;; --- destructuring-bind ---

@@ -1,8 +1,26 @@
+// ============================================================================
+// Runtime.DotNet.cs — Lisp 与 .NET 之间的互操作
+// ----------------------------------------------------------------------------
+// 这是 dotcl 的"杀手特性"实现核心：从 Lisp 端无缝调用任何 .NET 类型。
+// 提供的主要 API（属于 DOTNET 包）：
+//   * dotnet:new           构造 .NET 对象（含泛型 T 参数推导）
+//   * dotnet:invoke        实例方法调用（支持泛型方法、out 参数、可变参数）
+//   * dotnet:static        静态方法 / 属性 / 字段访问
+//   * dotnet:get-property  / dotnet:set-property
+//   * dotnet:get-field     / dotnet:set-field
+//   * dotnet:typeof        Type 反射
+//   * dotnet:cast          安全 / 显式类型转换
+//   * dotnet:array         构造 .NET 数组
+//   * dotnet:require       加载 NuGet 包（见 Runtime.NuGet.cs）
+//   * dotnet:define-class  在 Lisp 中声明可见的具名 .NET 类（见 DynamicClassBuilder.cs）
+//
+// LispDotNetObject 是把任意 .NET 对象包装成 LispObject 的最薄外壳——
+// CAR/CDR 看不到它，但 typep 'dotnet:object 能识别。
+// ============================================================================
+
 namespace DotCL;
 
-/// <summary>
-/// Wraps a .NET object for use in Lisp code.
-/// </summary>
+/// <summary>把 .NET 对象包装为 LispObject，供 Lisp 端使用。</summary>
 public class LispDotNetObject : LispObject
 {
     public object Value { get; }

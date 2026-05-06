@@ -1,3 +1,19 @@
+// ============================================================================
+// Runtime.CLOS.cs — CLOS 对象系统的运行时实现
+// ----------------------------------------------------------------------------
+// 这是 dotcl 最大的运行时模块（~3800 LOC）。实现 ANSI CL 第 4 / 7 章的对象系统：
+//   * DEFCLASS / FIND-CLASS / MAKE-INSTANCE
+//   * DEFGENERIC / DEFMETHOD / 方法分派
+//   * SLOT-VALUE / SLOT-BOUNDP / WITH-SLOTS
+//   * STANDARD-METHOD-COMBINATION（:before / :after / :around）
+//   * INITIALIZE-INSTANCE / SHARED-INITIALIZE / REINITIALIZE-INSTANCE
+//   * CHANGE-CLASS / UPDATE-INSTANCE-FOR-REDEFINED-CLASS
+//   * 类层级缓存（precedence list）与方法派发缓存
+//
+// 并发要点：类表用 ConcurrentDictionary，避免并发 DEFCLASS / FIND-CLASS
+// 损坏全局类表（issue #83）。方法派发缓存按 generic-function 单独管理。
+// ============================================================================
+
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
@@ -5,9 +21,9 @@ namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- CLOS operations ---
+    // --- CLOS 操作 ---
 
-    // ConcurrentDictionary so concurrent DEFCLASS / FIND-CLASS doesn't corrupt the table (#83).
+    // 用 ConcurrentDictionary 让并发 DEFCLASS / FIND-CLASS 不至于破坏类表（issue #83）。
     private static readonly ConcurrentDictionary<Symbol, LispClass> _classRegistry = new(SymbolIdentityComparer.Instance);
     private static Symbol? _initializeInstanceSym;
     private static Symbol? _sharedInitializeSym;

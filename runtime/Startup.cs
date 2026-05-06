@@ -1,8 +1,26 @@
+// ============================================================================
+// Startup.cs — 引导期与符号解析中心
+// ----------------------------------------------------------------------------
+// 本文件汇集了 dotcl 启动期的所有"基础设施"工作：
+//   * 创建初始包：CL / CL-USER / KEYWORD / DOTCL / DOTCL-INTERNAL / DOTNET ...
+//   * 注册原始读表 *READTABLE*、动态变量、特殊符号 (T, NIL)
+//   * 提供 Startup.Sym(name) — 几乎所有跨编译产物在加载期解析符号都通过它
+//     （查找顺序：CL → DOTCL-INTERNAL → 跨包桥），保证不同来源的代码引用同一 Symbol 实例
+//   * 注册编译器宏查表函数 LookupCompilerMacro（让 EVAL 能在解释模式下展开宏）
+//   * 暴露给宿主使用的若干启动钩子（Initialize/LoadCore 等由 DotclHost.cs 调用）
+//
+// 与其他文件的关系：
+//   * DotclHost.cs   面向库使用者；Startup 提供它需要的具体步骤
+//   * Program.cs     命令行入口；启动后也会调用 Startup
+//   * Runtime.*.cs   各种内建函数；启动期由 Startup 把它们绑到 Symbol.Function
+// ============================================================================
+
 using System.Linq;
 using System.Numerics;
 
 namespace DotCL;
 
+/// <summary>引导期的中心：包/符号/读表初始化与运行期符号解析。</summary>
 public static class Startup
 {
     /// <summary>Look up a macro expander in the compiler's *macros* hash table by symbol.

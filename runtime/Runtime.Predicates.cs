@@ -1,3 +1,17 @@
+// ============================================================================
+// Runtime.Predicates.cs — 类型谓词与等同性检测
+// ----------------------------------------------------------------------------
+// 收纳所有"看一眼对象、返回 T/NIL"的快速谓词函数：
+//   * 标量谓词：NULL / ATOM / CONSP / SYMBOLP / STRINGP / NUMBERP /
+//               INTEGERP / RATIONALP / REALP / FLOATP / CHARACTERP / 等
+//   * 函数谓词：FUNCTIONP / FBOUNDP / SPECIAL-OPERATOR-P
+//   * 等同性：EQ / EQL / EQUAL / EQUALP（按相应规则下放到具体子例程）
+//   * UnwrapMv：把 MvReturn 解包成主值，单值消费点的统一入口
+//
+// 这些函数被几乎所有运行时调用路径用作前置守卫，因此都以 [MethodImpl
+// (AggressiveInlining)] 标注，确保 JIT 内联，零调用开销。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime

@@ -1,21 +1,38 @@
-;;; cil-compiler.lisp — Lisp CIL compiler (A2 instruction list architecture)
+;;; cil-compiler.lisp — Lisp 到 CIL 的编译器主调度器（A2 指令清单架构）
 ;;;
-;;; Pure-functional compiler: S-expression in → instruction list out.
-;;; Each compile-* function returns a flat list of CIL instructions.
-;;; No .NET API calls. The C# CilAssembler walks the list and calls ILGenerator.
+;;; ============================================================================
+;;; 文件用途
+;;; ----------------------------------------------------------------------------
+;;; 这是 dotcl 编译器的"骨架"——把 S 表达式编译成一份扁平的 CIL 指令清单。
+;;; 整体设计严格遵循"纯函数式"风格：
+;;;     输入：一个 Lisp 形式 (form)
+;;;     输出：一份指令列表，例如 ((:ldc-i8 1) (:call "Fixnum.Make") ...)
+;;; 编译过程不调用任何 .NET API，所有 IL 发射动作都留给 C# 侧的
+;;; CilAssembler，由它遍历指令清单并驱动 ILGenerator。
+;;;
+;;; 这种"指令清单作为 IR"的设计带来三个好处：
+;;;   1. 编译器本体可以纯 Lisp 实现，便于自托管。
+;;;   2. 同一份指令清单既能被 SBCL 输出成 .sil 文本，也能在 dotcl 内被
+;;;      流式喂给 ILGenerator，统一了引导期与运行期的代码路径。
+;;;   3. 指令清单是普通 S 表达式，调试期可直接 PRINT 观察。
+;;;
+;;; 编译流程（高层）：
+;;;     COMPILE-TOPLEVEL form
+;;;       └─ 宏展开（cil-macros.lisp）
+;;;       └─ 形式分发到 COMPILE-* （cil-forms.lisp 提供）
+;;;       └─ 静态分析：装箱、闭包变量、尾调用（cil-analysis.lisp）
+;;;       └─ 输出指令清单
+;;; ============================================================================
 
 (defpackage :dotcl.cil-compiler
   (:use :cl)
   (:export #:compile-toplevel #:compile-toplevel-eval
            #:*cross-compiling* #:*compile-file-mode*))
 
-;; %INLINE-CS-SPLICED is the dispatch symbol for the dotcl-cs:inline-cs
-;; macro (#122 Phase 2; D903 で contrib 統合). It needs to be reachable
-;; via Startup.Sym (which
-;; checks CL → DOTCL-INTERNAL → cross-package bridge) so that the
-;; runtime LOAD-SYM resolution and the cross-compiled handler
-;; registration converge on the same Symbol instance. CL is locked,
-;; so we use DOTCL-INTERNAL (also universally searched by Startup.Sym).
+;; %INLINE-CS-SPLICED 是 contrib 中 dotcl-cs:inline-cs 宏的派发符号（issue #122 第二阶段；
+;; D903 已并入 contrib）。它必须能通过 Startup.Sym 解析到——而 Startup.Sym 的查找顺序是
+;; CL → DOTCL-INTERNAL → 跨包桥。这样运行期 LOAD-SYM 与跨编译期的处理器注册才会指向
+;; 同一个 Symbol 实例。由于 CL 已锁，我们把它放进 DOTCL-INTERNAL（同样在 Startup.Sym 必扫范围内）。
 #-dotcl
 (eval-when (:compile-toplevel :load-toplevel :execute)
   (unless (find-package "DOTCL-INTERNAL")
@@ -23,61 +40,65 @@
   (intern "%INLINE-CS-SPLICED" "DOTCL-INTERNAL"))
 (in-package :dotcl.cil-compiler)
 
-;;; ============================================================
-;;; Compilation context (dynamic variables)
-;;; ============================================================
+;;; ============================================================================
+;;; 编译上下文（动态变量）
+;;; ----------------------------------------------------------------------------
+;;; 编译是递归过程，每一层进入新作用域时往这些动态变量上 LET-绑定一份扩展，
+;;; 退出时自动复原——这是 Lisp 写编译器最自然的状态管理方式。
+;;; ============================================================================
 
 (defvar *cross-compiling* nil
-  "T when running in SBCL as cross-compiler; NIL in self-hosted mode.")
+  "T 表示当前在 SBCL 等外部宿主里做跨编译；NIL 表示已自托管在 dotcl 中。")
 
 (defvar *compile-file-mode* nil
-  "T when compiling via compile-file. Controls eval-when behavior per CLHS 3.2.3.1:
-   :compile-toplevel → eval at compile time, :load-toplevel → emit CIL for load.")
+  "T 表示正通过 COMPILE-FILE 编译。控制 EVAL-WHEN 行为（参见 CLHS 3.2.3.1）：
+   :compile-toplevel → 编译期立即求值；:load-toplevel → 发射加载期 CIL。")
 
 (defvar *locals* '()
-  "Alist of (symbol . local-key). local-key is a keyword like :v1.")
+  "局部变量符号到本地槽位的关联表 (symbol . local-key)。local-key 形如 :v1。")
 
-(defvar *var-counter* 0)
+(defvar *var-counter* 0
+  "局部变量计数器，用来生成 :v1 :v2 ... 之类不重复的槽位 key。")
 
-(defvar *label-counter* 0)
+(defvar *label-counter* 0
+  "跳转标签计数器，配合 :br/:label 等指令使用。")
 
 (defvar *block-tags* '()
-  "Alist of (block-name . (tag-key . result-key)).
-   tag-key is a keyword for the tag object, result-key for the result local.")
+  "BLOCK 名到 (tag-key . result-key) 的关联表。
+   tag-key 标识 catch-tag 对象；result-key 是承接 RETURN-FROM 结果的本地槽。")
 
 (defvar *go-tags* '()
-  "Alist of (tag-symbol . (tagbody-id-key . integer-label)).")
+  "TAGBODY 标签到 (tagbody-id-key . integer-label) 的关联表，用于 GO 跳转。")
 
 (defvar *specials* '()
-  "List of symbols known to be special (both global and locally declared).")
+  "已知的特殊变量集合（既包括全局特殊，也包括局部 (declare (special x))）。")
 
 (defvar *global-specials* '()
-  "List of symbols that are GLOBALLY special (via defvar/defparameter/proclaim).
-   Used to determine binding classification: only global specials force nested let bindings
-   to be dynamic. Locally-declared specials (declare (special x)) only affect references.")
+  "通过 DEFVAR/DEFPARAMETER/PROCLAIM 声明的全局特殊变量。
+   仅全局特殊变量才会迫使嵌套 LET 走动态绑定；局部 (declare special) 只影响符号引用。")
 
 (defvar *boxed-vars* '()
-  "Set of variable names (symbols) that need boxing (mutated + captured).")
+  "需要装箱的变量集合——既被赋值又被闭包捕获，二者并存才必须箱化。")
 
 
 (defvar *macros* (make-hash-table :test #'eq)
-  "Global macro table: symbol → macro-expander-function.
-   Keyed by symbol identity (not name string).
-   Not reset by compile-toplevel (defmacro has global effect).")
+  "全局宏表：符号 → 宏展开函数。
+   按符号身份 (EQ) 索引，而非名字字符串。
+   COMPILE-TOPLEVEL 不会重置它——DEFMACRO 是全局副作用。")
 
 (defvar *function-return-types* (make-hash-table :test #'eq)
-  "symbol → return-type (currently only 'fixnum is honored).
-   Populated by (declaim (ftype (function (...) ret) name...)).
-   Used by fixnum-typed-p to recognize `(name args...)` as statically
-   fixnum-typed, which then enables native int64 paths in arithmetic.")
+  "符号 → 返回类型（目前只识别 'fixnum）。
+   由 (DECLAIM (FTYPE (FUNCTION (...) ret) name...)) 填充。
+   FIXNUM-TYPED-P 会借此把 (NAME ARGS...) 静态判定为 fixnum 类型，
+   从而开启算术路径中的原生 int64 优化分支。")
 
 (defvar *local-functions* '()
-  "Alist of (name-string local-key boxed-p).
-   For flet: local-key is a keyword for a LispObject local holding the function.
-   For labels: boxed-p is T, local-key is a keyword for a LispObject[] box.")
+  "局部函数：(name-string local-key boxed-p) 的关联表。
+   对 FLET：local-key 指向一个保存函数的 LispObject 局部槽。
+   对 LABELS：boxed-p 为 T，local-key 指向一个 LispObject[] 装箱槽（解决相互递归）。")
 
 (defvar *symbol-macros* '()
-  "Alist of (symbol . expansion) for symbol-macrolet. Dynamically scoped.")
+  "SYMBOL-MACROLET 的展开表 (symbol . expansion)，按词法作用域动态绑定。")
 
 (defvar *global-symbol-macros* (make-hash-table :test #'eq)
   "Hash table of global symbol macros defined by DEFINE-SYMBOL-MACRO.")
@@ -131,7 +152,10 @@
 (defvar *self-fn-local* nil)
 
 ;;; ============================================================
-;;; Utilities
+;;; 编译器工具函数
+;;; ------------------------------------------------------------
+;;; 包含：唯一名生成、符号查找、特殊变量判定、词法局部查询、
+;;; 装箱判定、CLR 名称重整 (mangle)、lambda-list 解析等。
 ;;; ============================================================
 
 (defun gen-local (&optional (prefix "V"))
@@ -355,20 +379,30 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
          (push (symbol-name p) progressive-bound))))))
 
 ;;; ============================================================
-;;; Instruction builders (thin wrappers for readability)
+;;; 指令构造器（薄封装，仅为可读性）
+;;; ------------------------------------------------------------
+;;; 这些函数返回的都是"指令片段"（指令列表），上层只需
+;;; APPEND 就能拼接成完整指令清单。
 ;;; ============================================================
 
 (defun emit-fixnum (n)
+  "发射一条加载 fixnum 常量 N 的指令片段：
+   先压入 int64 字面量，再调用 Fixnum.Make 装箱为 LispObject。"
   `((:ldc-i8 ,n) (:call "Fixnum.Make")))
 
 (defun emit-nil ()
+  "发射加载 NIL 单例的指令。"
   '((:ldsfld "Nil.Instance")))
 
 (defun emit-t ()
+  "发射加载 T 单例的指令。"
   '((:ldsfld "T.Instance")))
 
 ;;; ============================================================
-;;; Quote / literal compilation
+;;; QUOTE 与字面量的编译
+;;; ------------------------------------------------------------
+;;; 处理 (QUOTE x)、自求值字面量（数值、字符串、字符等），
+;;; 以及形如向量、点对、循环结构等复合常量的物化。
 ;;; ============================================================
 
 (defun compile-quoted (obj)
@@ -438,7 +472,9 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
     (t `((:load-const ,obj)))))
 
 ;;; ============================================================
-;;; Variable reference
+;;; 变量引用
+;;; ------------------------------------------------------------
+;;; 把符号读取分流到：词法局部 / 装箱本地 / 特殊变量 / 全局符号值槽。
 ;;; ============================================================
 
 (defun lookup-symbol-macro (sym)
@@ -475,7 +511,10 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
                 (:castclass "Symbol") (:call "DynamicBindings.Get")))))))
 
 ;;; ============================================================
-;;; Main expression compiler
+;;; 主表达式编译器
+;;; ------------------------------------------------------------
+;;; COMPILE-EXPR 是核心入口：负责自求值识别、宏展开、特殊算子分派、
+;;; 局部/全局函数调用、内联调用等顶层动作。
 ;;; ============================================================
 
 (defvar *in-mv-context* nil
@@ -536,7 +575,10 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
         (:call "Runtime.UnwrapMv"))))
 
 ;;; ============================================================
-;;; Form dispatch
+;;; 形式分派表
+;;; ------------------------------------------------------------
+;;; 大型 COND，把识别出的特殊算子（IF/LET/PROGN/LAMBDA 等）路由到
+;;; cil-forms.lisp 中专用的 COMPILE-* 函数。
 ;;; ============================================================
 
 (defvar *compile-depth* 0)
@@ -712,11 +754,17 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
 ;;; See the handler registration block at the bottom of cil-forms.lisp.
 
 ;;; ============================================================
-;;; Arithmetic
+;;; 算术
+;;; ------------------------------------------------------------
+;;; +/-/*/ 以及比较等内联为运行期 Arithmetic.* 调用。
 ;;; ============================================================
 
 ;;; ============================================================
-;;; Fixnum-typed expression detection & unboxed long arithmetic
+;;; Fixnum 静态类型识别与未装箱 int64 算术
+;;; ------------------------------------------------------------
+;;; 编译期能证明所有操作数都是 fixnum 时，直接走 native int64 路径，
+;;; 跳过 LispObject 装箱，关键热路径上速度差异显著。
+;;; 触发条件：DECLAIM (FTYPE ... fixnum)、字面整数、其他 fixnum-typed 表达式。
 ;;;
 ;;; When the compiler can statically prove an expression produces a fixnum
 ;;; (via (the fixnum E) wrappers or recursive fixnum ops), it emits native
@@ -933,9 +981,10 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
       ,@body)))
 
 ;;; ============================================================
-;;; Double-float native arithmetic (D672)
-;;; Parallel to the fixnum path above, but emits native r8 (IEEE 754
-;;; double) arithmetic with a final newobj DoubleFloat to box the result.
+;;; 双精度浮点原生算术（D672）
+;;; ------------------------------------------------------------
+;;; 与 fixnum 路径平行：使用 IEEE 754 的 r8 (double) 原生指令做计算，
+;;; 最后通过 NEWOBJ DoubleFloat 把 r8 装箱为 LispObject 返回。
 ;;; ============================================================
 
 (defun double-float-typed-p (expr)
@@ -1009,9 +1058,10 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
       ,@body)))
 
 ;;; ============================================================
-;;; Single-float native arithmetic (D736)
-;;; Parallel to the double-float path above, but emits native r4 (IEEE 754
-;;; single) arithmetic with a final conv.r4 + newobj SingleFloat to box.
+;;; 单精度浮点原生算术（D736）
+;;; ------------------------------------------------------------
+;;; 与上面的 double 路径平行：使用 IEEE 754 r4 (single) 原生指令做计算，
+;;; 末尾 CONV.R4 + NEWOBJ SingleFloat 装箱。
 ;;; ============================================================
 
 (defun single-float-typed-p (expr)
@@ -1161,7 +1211,9 @@ Uses LOAD-SYM instructions to resolve symbols at assembly time
            `(,@(compile-args-array args) (:call "Runtime.DivideN"))))))
 
 ;;; ============================================================
-;;; Call helpers
+;;; 函数调用辅助器
+;;; ------------------------------------------------------------
+;;; 处理普通调用、APPLY、关键字参数 / 多返回值的低层装配。
 ;;; ============================================================
 
 (defun compile-static-program-error (msg)

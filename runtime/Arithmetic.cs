@@ -1,11 +1,25 @@
+// ============================================================================
+// Arithmetic.cs — Number 上的强类型算术内核
+// ----------------------------------------------------------------------------
+// 与 Runtime.Arithmetic.cs 的关系：
+//   * Runtime.Arithmetic.cs  对外暴露 LispObject → LispObject 接口
+//   * Arithmetic.cs (本文件) 是 Number → Number 的强类型内核，所有
+//     fixnum / bignum 提升、浮点 contagion 都在这里集中处理
+//
+// 把强类型版本独立出来主要是为了让 CIL 装配器能在编译期就发射针对
+// Number 的直接调用，跳过对 Runtime.Add(LispObject, LispObject) 入口
+// 的额外类型检查与多态分派。
+// ============================================================================
+
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
 namespace DotCL;
 
+/// <summary>Number 类型上的强类型算术内核——参与每个 fixnum/bignum/float 提升。</summary>
 public static class Arithmetic
 {
-    // --- Addition ---
+    // --- 加法 ---
     [MethodImpl(MethodImplOptions.AggressiveInlining)]
     public static Number Add(Number a, Number b)
     {

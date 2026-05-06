@@ -1,6 +1,23 @@
+// ============================================================================
+// Readtable.cs — 读表
+// ----------------------------------------------------------------------------
+// 读表（Readtable）描述了 Reader 该如何把字符分类，以及哪些字符触发哪种宏行为。
+// 它是 CL 可定制语法的核心机制：用户可以 SET-MACRO-CHARACTER / SET-DISPATCH-MACRO-CHARACTER
+// 自定义读取行为。
+//
+// 主要数据：
+//   * SyntaxType        每个字符的语法类（CLHS 2.1.4）：构成符号、空白、宏字符等
+//   * ReadtableCase     名字大小写折叠模式（:UPCASE/:DOWNCASE/:PRESERVE/:INVERT）
+//   * MacroFunctions    宏字符 → reader-macro 函数映射
+//   * DispatchTables    派发宏字符（如 # 后跟若干字符）→ 对应 reader-macro
+//
+// 宿主端只暴露 *READTABLE* 与 COPY-READTABLE / SET-MACRO-CHARACTER 等基础接口；
+// Reader.cs 在解析时直接查询当前 readtable 的语法表与宏表。
+// ============================================================================
+
 namespace DotCL;
 
-/// <summary>Character syntax types as defined by CLHS 2.1.4.</summary>
+/// <summary>字符语法类型（CLHS 2.1.4）。</summary>
 public enum SyntaxType
 {
     Constituent,
@@ -12,7 +29,7 @@ public enum SyntaxType
     Invalid
 }
 
-/// <summary>Readtable case modes as defined by CLHS 23.1.2.</summary>
+/// <summary>读表大小写折叠模式（CLHS 23.1.2）。</summary>
 public enum ReadtableCase
 {
     Upcase,

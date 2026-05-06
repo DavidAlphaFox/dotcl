@@ -1,3 +1,20 @@
+// ============================================================================
+// Runtime.Printer.cs — 对象打印器
+// ----------------------------------------------------------------------------
+// 把 LispObject 转回可读的文本表示，是 (write x) / (print x) / (princ x)
+// 的实现核心。涵盖：
+//   * Symbol：根据 *PRINT-CASE* 与所属包决定大小写折叠 / 包前缀
+//   * Cons：列表 / 点对 / quote-shorthand（'x、`x、,x、,@x）
+//   * 数值：受 *PRINT-BASE* / *PRINT-RADIX* / *PRINT-CIRCLE* 控制
+//   * 字符串：是否加引号取决于 *PRINT-ESCAPE*
+//   * 数组 / 向量：受 *PRINT-ARRAY* 控制
+//   * 循环检测：*PRINT-CIRCLE* 真时收集 #1=...#1# 标记，双趟扫描
+//   * 用户自定义：调用 PRINT-OBJECT 泛型函数走 CLOS 派发
+//
+// 这与 Runtime.IO.cs 的 pretty-printer 不同——本文件不处理换行 / 对齐 /
+// 缩进；它只关心"对象 → 文本"的语义。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime

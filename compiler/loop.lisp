@@ -50,8 +50,27 @@
 
 ;; $aclHeader: loop.cl,v 1.5 91/12/04 01:13:48 cox acl4_1 $
 
-;;;; LOOP Iteration Macro
-;;;; Ported from CMUCL for dotcl — implementation-specific parts removed.
+;;;; LOOP 迭代宏（CMUCL 移植版）
+;;;; ============================================================================
+;;;; 文件用途
+;;;; ----------------------------------------------------------------------------
+;;;; 这是从 CMUCL 移植的、ANSI 兼容的 LOOP 宏完整实现（约 2500 LOC）。
+;;;; 由于 LOOP 宏极其庞大复杂，自己重写代价过高，因此 dotcl 选择移植成熟实现，
+;;;; 并把 CMUCL 中具体宿主相关的部分（编译器内部接口、运行期断言）剥离。
+;;;;
+;;;; 它实现了 CLHS 6 章规定的全部 LOOP 子句：
+;;;;   * 数值迭代：FOR/AS = / FROM / TO / DOWNTO / BY / BELOW / ABOVE
+;;;;   * 集合迭代：FOR x IN / ON / ACROSS / IN-HASHTABLE / IN-PACKAGE
+;;;;   * 累积：COLLECT / NCONC / APPEND / SUM / COUNT / MAX / MIN
+;;;;   * 终止：UNTIL / WHILE / WHEN / UNLESS / ALWAYS / NEVER / THEREIS
+;;;;   * 块结构：INITIALLY / FINALLY / DO / DOING / NAMED / RETURN
+;;;;
+;;;; 部署细节：
+;;;;   * 没有自己的包——所有符号都在 host 的当前包内 INTERN。
+;;;;   * 加载本文件前，必须先解锁 CL 包（见 cil-compile.ros 与 setup）。
+;;;;   * 与 cil-forms.lisp 协同：LOOP 宏展开为 BLOCK + TAGBODY + 各种 SETQ，
+;;;;     底层完全用编译器已经支持的特殊算子。
+;;;; ============================================================================
 
 ;;; No separate package — all symbols in host's current package
 ;;; CL package must be unlocked before loading this file (see cil-compile.ros)

@@ -1,10 +1,21 @@
+// ============================================================================
+// Runtime.Arrays.cs — 数组与向量原语
+// ----------------------------------------------------------------------------
+// 实现 MAKE-ARRAY / AREF / (SETF AREF) / ARRAY-DIMENSIONS / ARRAY-RANK 等。
+// 关注点：
+//   * 多维数组、向量（一维数组）、可调整数组、有填充指针的数组
+//   * specialized array：(simple-array character) / (simple-bit-vector) 等
+//     底层用对应原始 .NET 类型存储，避免每元素一次装箱
+//   * displaced array：通过偏移引用另一数组（共享存储）
+// ============================================================================
+
 using System.Runtime.CompilerServices;
 
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Array/Vector operations ---
+    // --- 数组 / 向量操作 ---
 
     public static LispObject MakeArray(LispObject[] args)
     {

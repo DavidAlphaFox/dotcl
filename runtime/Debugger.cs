@@ -1,13 +1,26 @@
+// ============================================================================
+// Debugger.cs — 交互式调试器（debugger / break loop）
+// ----------------------------------------------------------------------------
+// 当条件被信号但没有被任何 HANDLER 处理时（"未处理条件"），运行时进入这里
+// 提供 SBCL 风格的 break loop：列出当前可用的重启 (restart)、让用户选择恢复
+// 路径，或者下钻一个新的 REPL 检查现场。
+//
+// 设计要点：
+//   * [ThreadStatic] _nestLevel 避免调试器递归地自己调试自己；
+//   * Enter() 永远不"正常返回"——只能通过非局部跳转（重启）退出；
+//   * 输出走 Console.Error，避免污染脚本的 stdout。
+// ============================================================================
+
 namespace DotCL;
 
+/// <summary>交互式调试器入口：仅通过 restart 非局部跳转退出。</summary>
 public static class Debugger
 {
     [ThreadStatic]
     private static int _nestLevel;
 
     /// <summary>
-    /// Enter the interactive debugger. Never returns normally —
-    /// only exits via non-local transfer (restart invocation).
+    /// 进入交互式调试器。绝不会正常返回——仅通过 restart 调用做非局部跳转退出。
     /// </summary>
     public static LispObject Enter(LispObject condition)
     {

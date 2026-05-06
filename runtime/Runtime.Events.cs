@@ -1,3 +1,21 @@
+// ============================================================================
+// Runtime.Events.cs — .NET 事件订阅桥
+// ----------------------------------------------------------------------------
+// 让 Lisp 端可以这样订阅 .NET 事件：
+//   (dotnet:add-event-handler obj "Click" (lambda (sender args) ...))
+//
+// 实现挑战：
+//   * .NET 事件签名千变万化（EventHandler、PropertyChangedEventHandler、
+//     用户自定义委托）；不能写死到一两个 lambda 形状。
+//   * 同一个 Lisp lambda 多次订阅 / 解绑必须按相同的 Delegate 对象做
+//     +=/-=，否则解绑失败。
+//
+// 解决方案：
+//   * 用 LINQ Expressions 在运行期为每个 (lambda, delegateType) 组合编译
+//     一个匹配签名的桥接委托；
+//   * 用 ConditionalWeakTable 弱键缓存 lambda → delegate 映射，避免泄漏。
+// ============================================================================
+
 using System.Linq.Expressions;
 using System.Runtime.CompilerServices;
 

@@ -1,8 +1,21 @@
+// ============================================================================
+// Runtime.Packages.cs — 包操作的 Lisp 接口
+// ----------------------------------------------------------------------------
+// 在 Package.cs 提供的 Package 对象与算法之上，本文件实现 ANSI CL 第 11 章
+// 的全部用户级 API：
+//   * MAKE-PACKAGE / DELETE-PACKAGE / IN-PACKAGE / FIND-PACKAGE / RENAME-PACKAGE
+//   * INTERN / FIND-SYMBOL / UNINTERN
+//   * EXPORT / UNEXPORT / IMPORT / SHADOW / SHADOWING-IMPORT
+//   * USE-PACKAGE / UNUSE-PACKAGE / PACKAGE-USE-LIST / PACKAGE-USED-BY-LIST
+//   * DO-SYMBOLS / DO-EXTERNAL-SYMBOLS / DO-ALL-SYMBOLS
+//   * 本地昵称：ADD-PACKAGE-LOCAL-NICKNAME / PACKAGE-LOCAL-NICKNAMES
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Package operations ---
+    // --- 包操作 ---
 
     public static LispObject MakePackage(LispObject name)
     {

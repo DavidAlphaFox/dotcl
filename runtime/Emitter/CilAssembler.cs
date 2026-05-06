@@ -1,11 +1,35 @@
+// ============================================================================
+// CilAssembler.cs — 把指令清单装配为 .NET IL
+// ----------------------------------------------------------------------------
+// 工作流程的最后一站：CilAssembler 接受 Lisp 编译器输出的 S 表达式指令清单
+// （形如 ((:ldc-i8 1) (:call "Fixnum.Make") (:ret) ...)），逐条翻译为
+// ILGenerator 上的真实 IL 操作码。
+//
+// 两种装配模式：
+//   * 普通模式（DynamicMethod）：用于 EVAL / LOAD 路径，结果是一个可立刻执行
+//     的运行期方法。
+//   * FASL 模式（_faslMode = true）：用于 COMPILE-FILE，目标是写入
+//     PersistedAssemblyBuilder，最终落盘成 .fasl 程序集。此时常量需要内联
+//     到 IL（而非进运行期 _constants 池），_faslTypeBuilder 还会承担闭包
+//     函数体的物化工作。
+//
+// 常量池设计要点（D683 / issue #113 Phase 3 后）：
+//   * 普通模式下的 LispObject 字面常量集中放在 _constants 数组，
+//     IL 通过下标 LDC.I4 + LDELEM.REF 访问。
+//   * 数组按 copy-on-write 扩容（在 _constantsLock 里复制 + 替换引用），
+//     读路径只需要一次 volatile 读 + 普通索引访问，零锁开销。
+//   * 函数注册不再用全局表——已经回归到 sym.Function / sym.SetfFunction，
+//     Startup.Sym(name).Function 是唯一真相源。
+// ============================================================================
+
 using System.Reflection;
 using System.Reflection.Emit;
 
 namespace DotCL.Emitter;
 
 /// <summary>
-/// Thin assembler: walks an instruction list (S-expression data from the Lisp compiler)
-/// and translates each instruction to ILGenerator calls.
+/// 薄装配器：遍历一份指令清单（来自 Lisp 编译器的 S 表达式数据），
+/// 逐条翻译为 ILGenerator 调用。
 /// </summary>
 public class CilAssembler
 {

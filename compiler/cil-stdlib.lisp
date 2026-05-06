@@ -1,16 +1,30 @@
-;;; cil-stdlib.lisp — Standard library functions implemented in Lisp
-;;; These are compiled alongside user code to provide higher-order
-;;; sequence functions, set operations, and other utilities.
+;;; cil-stdlib.lisp — 用 Lisp 实现的标准库函数
+;;; ============================================================================
+;;; 文件用途
+;;; ----------------------------------------------------------------------------
+;;; 这是 dotcl "Lisp 端标准库"的核心——那些用纯 Lisp 写就比走 .NET 内建更
+;;; 自然 / 更易调试的常用函数集。它们与用户代码一同编译进 dotcl.core，
+;;; 不依赖编译器本身的私有包，因此本文件**故意没有 (in-package ...)**。
 ;;;
-;;; NOTE: No (in-package ...) here — this file is compiled as user code,
-;;; not loaded into the compiler's own package.
+;;; 主要内容：
+;;;   * 内建包装函数：让 (FUNCTION EQL) 这类引用合法（编译器会内联它们的 body）
+;;;   * 高阶序列：MAP、MAPCAR、MAPCAN、SOME、EVERY、REDUCE 等
+;;;   * 集合运算：UNION、INTERSECTION、SET-DIFFERENCE、ADJOIN 等
+;;;   * 列表工具：LAST、BUTLAST、SUBST、TREE-EQUAL 等
+;;;   * 字符串工具：STRING-TRIM、STRING-CAPITALIZE 等
+;;;   * 数值工具：MAX/MIN 多元变体、GCD、LCM、SIGNUM
+;;;   * 杂项辅助：COERCE 部分分支、复杂的 TYPEP 等
+;;;
+;;; 编译完成后，cil-compile.lisp 会在 .sil 末尾追加一条"锁定 CL 包"指令
+;;; （issue #93 step 3a），防止用户代码篡改这些标准定义。
+;;; ============================================================================
 
 ;;; ============================================================
-;;; Built-in function wrappers (for #'eql, #'eq, etc.)
+;;; 内建函数包装器（让 #'eq、#'eql 等可以作为函数对象使用）
 ;;; ============================================================
 
-;; These are compiled as real functions so that (function eql) works.
-;; The body calls the built-in compiler primitive which emits Runtime.Eql etc.
+;; 这些 DEFUN 编译为真函数，使 (FUNCTION EQL) 等表达式合法。
+;; 其函数体调用同名的编译器原语，实质上由编译器内联到 Runtime.Eql 等调用。
 
 (defun eq (a b) (eq a b))
 (defun eql (a b) (eql a b))

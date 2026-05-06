@@ -3,6 +3,18 @@ runtime/bin/
 runtime/obj/
 output/
 
+## IDE / Editor
+.idea/
+.vs/
+*.user
+*.suo
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
 ## Generated
 runtime/Generated.cs
 compiler/cil-out.sil
@@ -61,6 +73,7 @@ sandbox/
 docs/*
 !docs/decisions/
 !docs/talks/
+!docs/架构分析.md
 out/
 runtime/contrib/
 contrib/asdf/

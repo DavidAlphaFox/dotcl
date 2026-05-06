@@ -1,3 +1,17 @@
+// ============================================================================
+// Runtime.NuGet.cs — NuGet 包加载（dotnet:require）
+// ----------------------------------------------------------------------------
+// 让 Lisp 端能这样加载 NuGet 包：
+//   (dotnet:require "Newtonsoft.Json")
+//   (dotnet:require '("MailKit" "4.4.0"))
+// 内部流程：
+//   1. 调用 NuGet v3 注册表 API 解析包元数据；
+//   2. 下载 .nupkg（实际上是 zip）到本地缓存目录；
+//   3. 从 lib/<TFM>/ 下挑选与当前运行时兼容的程序集；
+//   4. Assembly.LoadFrom 加载，把所有类型注册到 dotcl 的类型查找表。
+// 之后该包的所有类型都可以在 (dotnet:new ...) / (dotnet:invoke ...) 中使用。
+// ============================================================================
+
 using System.IO.Compression;
 using System.Net.Http;
 using System.Runtime.InteropServices;

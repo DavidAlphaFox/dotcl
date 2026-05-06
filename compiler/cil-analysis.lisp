@@ -1,15 +1,35 @@
-;;; cil-analysis.lisp — Free variable, mutation, and capture analysis
-;;; Part of the CIL compiler (A2 instruction list architecture)
+;;; cil-analysis.lisp — 自由变量、突变、闭包捕获的静态分析
+;;; ============================================================================
+;;; 文件用途
+;;; ----------------------------------------------------------------------------
+;;; 在指令发射之前，编译器需要回答几个静态问题：
+;;;   1. 一个变量是否会被 SETQ 修改？
+;;;   2. 它是否会被嵌套 lambda 捕获（成为闭包自由变量）？
+;;;   3. 同时被修改并捕获的变量必须装箱（box）——使用 LispObject[]，
+;;;      否则闭包之间无法共享对同一槽位的写入。
+;;;   4. BLOCK / RETURN-FROM 跨闭包逃逸时，tag 也需要捕获。
+;;;
+;;; 本文件实现这一类"扫描 + 决策"算法：
+;;;   * FIND-FREE-VARS    扫描 lambda 体内的自由变量
+;;;   * FIND-MUTATED-VARS 扫描 SETQ / MULTIPLE-VALUE-SETQ 等突变点
+;;;   * 综合得出 *BOXED-VARS* 集合，供 cil-forms.lisp 在 LET / LAMBDA
+;;;     编译时决定使用普通 LispObject 还是 LispObject[1] 装箱槽。
+;;;
+;;; 整个过程纯函数式，不会改写源 form。
+;;; ============================================================================
 
 (in-package :dotcl.cil-compiler)
 
 ;;; ============================================================
-;;; Safe list iteration (handles dotted pairs)
+;;; 安全的列表遍历（兼容点对）
+;;; ------------------------------------------------------------
+;;; 静态分析有时会遇到形如 (lambda (a . b) ...) 的 dotted-list，
+;;; 普通 DOLIST 会报错；这里提供一个"遇到非 cons 就停"的版本。
 ;;; ============================================================
 
 (defmacro do-list-safe ((var list) &body body)
-  "Like dolist but handles dotted pairs without error.
-   Iterates over car elements; stops at non-cons cdr."
+  "类似 DOLIST，但遇到 dotted pair 时不会报错——只迭代 car 部分，
+   碰到非 cons 的 cdr 即停止。"
   (let ((cur (gensym "CUR")))
     `(let ((,cur ,list))
        (loop while (consp ,cur)

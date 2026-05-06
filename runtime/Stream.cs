@@ -1,6 +1,18 @@
+// ============================================================================
+// Stream.cs — Lisp 流（Stream）类型与底层 TextReader 包装
+// ----------------------------------------------------------------------------
+// Lisp 端的 STREAM 概念非常宽泛：文件流、字符串流、合成流、回放流……
+// 本文件主要提供：
+//   * PositionTrackingReader  — 包装任意 TextReader，记录已读字符数；
+//                                 用于 FILE-POSITION、错误诊断、调试。
+//   * LispStream 系列          — 各种具体流类型（顺序读 / 顺序写 / 双向 / 字符串）。
+//
+// 注意：这里只实现"基础流"。Gray Streams 协议（CLOS 可扩展流）见 GrayStream.cs。
+// ============================================================================
+
 namespace DotCL;
 
-/// <summary>TextReader wrapper that tracks how many characters have been read.</summary>
+/// <summary>包装 TextReader，附带"已读字符位置"统计的读取器。</summary>
 public class PositionTrackingReader : TextReader
 {
     private readonly TextReader _inner;

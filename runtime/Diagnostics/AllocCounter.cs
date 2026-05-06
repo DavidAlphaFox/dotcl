@@ -1,20 +1,29 @@
+// ============================================================================
+// AllocCounter.cs — 可选的对象分配剖析器
+// ----------------------------------------------------------------------------
+// 用来分析 Lisp 程序的内存分配热点：每种 LispObject 子类型在构造期都会调用
+// AllocCounter.Inc("ClassName")，统计实例数。
+//
+// 默认完全关闭——当 Enabled = false 时 Inc 退化为单分支 no-op，被 JIT 内联
+// 后开销可忽略。只有设置环境变量 DOTCL_ALLOC_PROF=1 时才真正记账。
+//
+// 使用方式：
+//   $ DOTCL_ALLOC_PROF=1 dotcl --script foo.lisp
+//   再在 Lisp 端调用 (dotcl:alloc-report) / (dotcl:alloc-report-reset)
+//
+// 实现技巧：每个类型对应一个长度为 1 的 long[]（而非每次 GetOrAdd 单独 long），
+// 这样 ConcurrentDictionary 的 GetOrAdd 只在首次出现该类型时分配，后续
+// 全部走 Interlocked.Increment 原地累加。
+// ============================================================================
+
 using System.Collections.Concurrent;
 using System.Runtime.CompilerServices;
 
 namespace DotCL.Diagnostics;
 
 /// <summary>
-/// Opt-in allocation profiler. Counts how many instances of each tracked
-/// LispObject subtype are constructed. Enabled by env var DOTCL_ALLOC_PROF=1.
-///
-/// When disabled (default), Inc() is a single-branch no-op inline expansion,
-/// so the overhead on hot-path constructors is negligible.
-///
-/// Usage from Lisp:
-///   (dotcl:alloc-report)          → prints counts, sorted descending
-///   (dotcl:alloc-report-reset)    → zero all counters
-///
-/// Or set DOTCL_ALLOC_PROF=1 and (dotcl:alloc-report) on exit.
+/// 可选的分配剖析器：统计每种 LispObject 子类型的构造次数。
+/// 通过环境变量 DOTCL_ALLOC_PROF=1 启用；详见文件头说明。
 /// </summary>
 public static class AllocCounter
 {

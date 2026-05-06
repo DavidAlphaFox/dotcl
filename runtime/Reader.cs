@@ -1,3 +1,27 @@
+// ============================================================================
+// Reader.cs — Lisp 文本到 S 表达式的读取器
+// ----------------------------------------------------------------------------
+// 本文件实现 ANSI CL "Reader Algorithm"（CLHS 2.2）。
+// 它把字符流转换成 LispObject（Cons / Symbol / Number / String / ...）。
+//
+// 核心数据结构：
+//   * TokenChar  ─ 单个字符 + 是否被 |...|  / \ 转义（影响包标记 ":" 的识别）
+//   * Token      ─ 一批 TokenChar 的累积器，对应 CLHS 2.2 step 7-9 的 token
+//   * Reader     ─ 算法主体，含状态机、派发宏 (#) 处理、循环引用 (#=, ##) 表
+//
+// 该文件还实现：
+//   * 数值字面量解析：整数（任意进制 #B/#O/#X）、ratio、float、complex
+//   * 包限定符：foo:bar、foo::bar
+//   * 派发宏：#\char、#'fn、#( ... ) 向量、#"regex"、#:gensym
+//   * 反引号  /  ,  / ,@  的读取期展开（dotcl 选择在读取期就把
+//      `(a ,b ,@c) 展开成显式 LIST/CONS 调用，避免在编译器里再写一层）
+//   * #+ / #- 特征表达式求值
+//   * 循环结构 #1=(...) #1#
+//
+// 性能：Reader 走在每次 EVAL 之前的关键路径上，整体设计偏向无分配 / 字符级
+// 直接处理；TokenChar 是值类型，Token 内部字段尽量避免装箱。
+// ============================================================================
+
 using System.Linq;
 using System.Numerics;
 using System.Text;
@@ -5,8 +29,8 @@ using System.Text;
 namespace DotCL;
 
 /// <summary>
-/// A token character with escape tracking (CLHS 2.2 step 8/9).
-/// Escaped characters are not eligible as package markers.
+/// 单个 token 字符 + 是否处于转义状态（CLHS 2.2 step 8/9）。
+/// 被转义的 ":" 不会被识别为包标记。
 /// </summary>
 public struct TokenChar
 {
@@ -16,8 +40,8 @@ public struct TokenChar
 }
 
 /// <summary>
-/// A token accumulated by the Reader (CLHS 2.2 steps 7-9).
-/// Tracks which characters were escaped for correct symbol interpretation.
+/// Reader 累积的一段 token（CLHS 2.2 step 7-9）。
+/// 同时记录哪些字符被转义，确保符号语义正确。
 /// </summary>
 public class Token
 {

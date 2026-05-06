@@ -1,17 +1,22 @@
+// ============================================================================
+// IlDisasm.cs — IL 反汇编器
+// ----------------------------------------------------------------------------
+// 把任意 .NET 方法的 CIL 字节流反汇编成与 dotcl-SIL 形状一致的 S 表达式清单。
+// 关键技巧：使用与编译器相同的关键字符号（:LDARG / :ADD / :RET …），
+// 这样 (disassemble 'fn) 与 (dotcl-cs:disassemble-cs ...) 的输出可以直接 diff。
+//
+// 主要用途：对比 C# 编译器与 dotcl 自身代码生成的差异，从而驱动优化工作
+// （issue #122 Phase 1）。
+// ============================================================================
+
 using System.Reflection;
 using System.Reflection.Emit;
 
 namespace DotCL.Emitter;
 
 /// <summary>
-/// Disassembles a .NET method's CIL byte stream into a dotcl-SIL-shaped
-/// S-expression list. The output uses the same instruction naming as the
-/// internal compiler (keyword symbols like :LDARG, :ADD, :RET) so that
-/// `(disassemble 'fn)` output and `(dotcl-cs:disassemble-cs ...)` output
-/// can be diffed directly.
-///
-/// Primary use case: comparing C# compiler output against dotcl's own codegen
-/// to drive optimizer work (#122 Phase 1).
+/// 把 .NET 方法的 CIL 字节流反汇编为 dotcl-SIL 形状的 S 表达式列表。
+/// 详见文件头说明。
 /// </summary>
 public static class IlDisasm
 {

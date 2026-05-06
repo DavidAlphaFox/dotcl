@@ -1,8 +1,27 @@
+// ============================================================================
+// Package.cs — 包（命名空间）实现
+// ----------------------------------------------------------------------------
+// Common Lisp 用 Package 把符号分组管理；本文件实现：
+//   * Package 对象本身（名字、内部 / 导出符号表、use-list、本地昵称）
+//   * INTERN / FIND-SYMBOL / EXPORT / SHADOW / UNINTERN 等核心算法
+//   * 包锁定（防止 CL 包被用户篡改，见 Startup.cs）
+//
+// 并发要点：
+//   * 内部 / 外部符号表使用 ConcurrentDictionary，避免多线程 INTERN / EXPORT 时
+//     "枚举边修改"导致的崩溃。
+//   * 多步操作（如先查后插的 INTERN，先 EXTERNAL 后 INTERNAL 的 EXPORT）
+//     用 lock (_pkgLock) 包成原子区。
+//
+// 本地昵称：实现 CDR 5 / SBCL 的 package-local-nicknames——某个包内部可以为
+// 另一个包起短名（例如 (uiop:read-file-string ...) 简写为 (uop:read-file-string ...)）。
+// ============================================================================
+
 using System.Collections.Concurrent;
 using System.Linq;
 
 namespace DotCL;
 
+/// <summary>FIND-SYMBOL 返回的符号可见性状态。</summary>
 public enum SymbolStatus
 {
     None,
@@ -11,17 +30,20 @@ public enum SymbolStatus
     Inherited
 }
 
+/// <summary>
+/// Lisp 包：符号命名空间，提供 INTERN/EXPORT/USE-PACKAGE 语义。
+/// </summary>
 public class Package : LispObject
 {
     public string Name { get; private set; }
-    // ConcurrentDictionary prevents enumeration-during-mutation crashes when
-    // multiple threads intern/export/unintern concurrently. Multi-step
-    // operations (e.g. Intern, Export) wrap with `lock (this)` for atomicity.
+
+    // 见文件头部对并发设计的说明：单步原子操作走 ConcurrentDictionary；
+    // 涉及多步的复合操作再 lock(_pkgLock) 包一层。
     private readonly ConcurrentDictionary<string, Symbol> _internalSymbols = new();
     private readonly ConcurrentDictionary<string, Symbol> _externalSymbols = new();
     private readonly List<Package> _useList = new();
     private readonly object _pkgLock = new();
-    // Local nicknames: maps nickname string → package (per CDR 5 / SBCL package-local-nicknames)
+    // 本地昵称表：昵称 → 目标包（见 CDR 5 / SBCL package-local-nicknames）
     private readonly ConcurrentDictionary<string, Package> _localNicknames = new();
 
     private static readonly ConcurrentDictionary<string, Package> _allPackages = new();

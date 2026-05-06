@@ -1,8 +1,21 @@
+// ============================================================================
+// Runtime.Collections.cs — 列表 / cons / 哈希表 / 位数组等集合操作
+// ----------------------------------------------------------------------------
+// 包含：
+//   * Cons / 列表：CAR / CDR / CONS / LIST / APPEND / NCONC / REVERSE / 等
+//   * 哈希表：MAKE-HASH-TABLE / GETHASH / (SETF GETHASH) / REMHASH / MAPHASH
+//   * 位数组：BIT / SBIT / BIT-AND / BIT-OR / BIT-XOR / BIT-NOT
+//   * 关联表：ASSOC / RASSOC / ACONS / PAIRLIS
+//
+// 序列泛操作（FIND / POSITION / MAP 等可作用于列表 / 向量 / 字符串）见
+// Runtime.Sequences.cs；本文件聚焦"列表 / cons-cell 强相关"的算法。
+// ============================================================================
+
 namespace DotCL;
 
 public static partial class Runtime
 {
-    // --- Bit array operations ---
+    // --- 位数组操作 ---
 
     private static LispVector GetBitArray(LispObject obj, string fname)
     {
